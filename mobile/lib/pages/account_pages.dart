@@ -68,7 +68,7 @@ class AccessGate extends StatelessWidget {
       text('L’accesso non è disponibile in questa versione dell’app.', color: CnsColors.yellow);
     } else if (user == null) {
       text('Le uscite degli artisti che segui e le discografie da recuperare. '
-          'L’accesso è solo su invito: se non sei nella lista, chiedi di aggiungerti.');
+          'Ognuno vede solo i suoi artisti.');
       children.addAll([
         FilledButton.icon(
           onPressed: account.busy ? null : () => attempt(context, account.signInWithGoogle),
