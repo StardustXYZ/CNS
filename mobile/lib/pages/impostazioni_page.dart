@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 
-import '../data/account.dart' show AccountStore;
+import '../data/account.dart' show AccountStore, ReauthNeeded;
 import '../data/backup.dart';
 import '../data/copia.dart' show BackupError, ParsedBackup;
 import '../data/notifications.dart';
@@ -105,18 +105,8 @@ class AccountCard extends StatelessWidget {
           ),
           const SizedBox(height: 4),
           Text(user.google ? 'Accesso con Google' : 'Accesso con email e password'),
-          const Text('✓ Sei tra le persone ammesse.', style: TextStyle(color: CnsColors.accent)),
           const SizedBox(height: 4),
           UserCode(uid: user.uid),
-          if (account.isAdmin) ...[
-            const SizedBox(height: 4),
-            FilledButton.tonalIcon(
-              onPressed: () =>
-                  Navigator.of(context).push(MaterialPageRoute(builder: (_) => AllowListPage(account: account))),
-              icon: const Icon(Icons.group_add),
-              label: Text('Persone ammesse (${account.allowed!.length})'),
-            ),
-          ],
           const SizedBox(height: 4),
           Align(
             alignment: Alignment.centerLeft,
@@ -328,7 +318,76 @@ Future<void> confirmDeleteAccount(BuildContext context, AccountStore account) as
   );
   if (ok != true || !context.mounted) return;
   final messenger = ScaffoldMessenger.of(context);
-  if (await attempt(context, account.deleteAccount)) {
+  var deleted = false;
+  Future<void> delete() async {
+    try {
+      await account.deleteAccount();
+    } on ReauthNeeded catch (need) {
+      // Firebase wants a recent sign-in: Google's window, or the password, then again.
+      // Nothing is deleted before this confirmation
+      String? password;
+      if (!need.google) {
+        if (!context.mounted) return;
+        password = await _askPassword(context, account.user?.email ?? '');
+        if (password == null) return; // closed: nothing deleted
+      }
+      await account.reauthenticate(password: password);
+      await account.deleteAccount();
+    }
+    deleted = true;
+  }
+
+  if (await attempt(context, delete) && deleted) {
     messenger.showSnackBar(const SnackBar(content: Text('Account eliminato.')));
+  }
+}
+
+/// The password again, before deleting an e-mail account (null if the window is closed).
+Future<String?> _askPassword(BuildContext context, String email) =>
+    showDialog<String>(context: context, builder: (_) => _PasswordDialog(email: email));
+
+class _PasswordDialog extends StatefulWidget {
+  const _PasswordDialog({required this.email});
+
+  final String email;
+
+  @override
+  State<_PasswordDialog> createState() => _PasswordDialogState();
+}
+
+class _PasswordDialogState extends State<_PasswordDialog> {
+  final _field = TextEditingController();
+
+  @override
+  void dispose() {
+    _field.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: const Text('Conferma chi sei'),
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text('Per sicurezza scrivi di nuovo la password di ${widget.email}.'),
+          const SizedBox(height: 12),
+          TextField(
+            controller: _field,
+            obscureText: true,
+            autofocus: true,
+            autofillHints: const [AutofillHints.password],
+            decoration: const InputDecoration(labelText: 'Password'),
+            onSubmitted: (v) => Navigator.of(context).pop(v),
+          ),
+        ],
+      ),
+      actions: [
+        TextButton(onPressed: () => Navigator.of(context).pop(), child: const Text('Annulla')),
+        FilledButton(onPressed: () => Navigator.of(context).pop(_field.text), child: const Text('Conferma')),
+      ],
+    );
   }
 }

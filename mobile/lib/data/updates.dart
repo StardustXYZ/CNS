@@ -6,6 +6,11 @@ import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 import 'package:path_provider/path_provider.dart';
 
+/// Whether this app checks GitHub for new versions: only the APK given by hand. The versions
+/// for the stores are built with `--dart-define=STORE=true` (Play and the App Store update the
+/// app themselves and do not allow downloading it from elsewhere); on iPhone never.
+bool get selfUpdates => !const bool.fromEnvironment('STORE') && !Platform.isIOS;
+
 /// Where the versions of the app are published: the Releases of the GitHub repository, with
 /// tags "app-v1.2.3" and the APK attached (as CNV).
 const releasesUrl = 'https://api.github.com/repos/StardustXYZ/CNS/releases?per_page=20';

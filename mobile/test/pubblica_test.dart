@@ -95,6 +95,8 @@ void main() {
     testWidgets('la pagina Privacy si apre dal riquadro App', (tester) async {
       await openSettings(tester);
       await tester.scrollUntilVisible(find.text('Privacy'), 300, scrollable: settingsScroll());
+      await tester.drag(settingsScroll(), const Offset(0, -300)); // out from under the menu bar
+      await tester.pumpAndSettle();
       await tester.tap(find.text('Privacy'));
       await tester.pumpAndSettle();
       expect(find.text('Cosa salva CNS'), findsOneWidget);

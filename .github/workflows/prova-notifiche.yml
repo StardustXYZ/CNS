@@ -1,5 +1,5 @@
 # Prova delle notifiche dell'app Android (Firebase Cloud Messaging): controlla che l'API di FCM
-# risponda e manda una notifica di prova ai telefoni dell'amministratore (config/ammessi.admin).
+# risponda e manda una notifica di prova ai telefoni dell'amministratore (il codice in config/ammessi.admin).
 # Parte da sola quando la prova o il client di FCM cambiano (su qualsiasi ramo), oppure a mano da
 # Actions -> "Prova notifiche" -> Run workflow. Serve il segreto FIREBASE_SERVICE_ACCOUNT.
 name: Prova notifiche

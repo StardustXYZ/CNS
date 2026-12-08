@@ -8,7 +8,7 @@ import { KINDS, arrange, countKinds, dateLabel, groupReleases, releaseFromApi, s
 import { DEFAULT_KINDS, LISTENED, SKIPPED, mark, markUpTo, progress, queueOf, undoLast, unmark } from "./segnalibro.js";
 import { backupFileName, buildBackup, parseBackup } from "./copia.js";
 import {
-    addArtist, explainError, removeArtist, removeNovita, restoreArtists, saveAllowList, saveSettings, signIn, signOutUser, startFirebase,
+    addArtist, explainError, removeArtist, removeNovita, deleteAccount, forgetEmail, restoreArtists, saveSettings, signIn, signOutUser, startFirebase,
     updateArtist, watchAnteprime, watchArtists, watchDocument, watchNovita,
 } from "./firebase.js";
 
@@ -45,11 +45,6 @@ let novita = { state: "idle", list: [], error: "" };
 let anteprime = { state: "idle", list: [], error: "" }; // announced releases ("In arrivo"), written by GitHub
 const ntfyTest = { state: "", message: "" }; // "Manda una prova": "" | "sending" | "ok" | "error"
 let ntfyDraft = null; // what is being typed in the topic box (kept when the page is redrawn)
-// The allow list (config/ammessi): readable only by the administrator, who manages it from Impostazioni
-let allowList = { state: "idle", data: {}, error: "" };
-let allowDraft = ""; // the e-mail being typed in the "Persone ammesse" box
-const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-const MAX_ALLOWED = 50;
 const backupStatus = { ok: true, message: "" }; // result of the last download or restore
 const NOVITA_SEEN_KEY = "cns.novita.vista"; // when Novità was last opened on this phone (for the menu count)
 const TOPIC_PATTERN = /^[A-Za-z0-9_-]{1,64}$/;
@@ -120,14 +115,14 @@ function signInHint() {
 
 function errorNotice() {
     if (notAllowed()) {
-        return `<p class="notice notice-error">Il tuo account (${esc(account.user.email || "senza email")}) non è tra le persone ammesse a CNS.
-            Chiedi a chi gestisce l'app di aggiungere questa email, poi riapri l'app.</p>`;
+        return `<p class="notice notice-error">Firebase non fa entrare il tuo account (${esc(account.user.email || "senza email")}).
+            Esci e rientra; se succede ancora, scrivi a chi gestisce CNS.</p>`;
     }
     const text = actionError || (artists.state === "error" ? artists.error : "");
     return text ? `<p class="notice notice-error">${esc(text)}</p>` : "";
 }
 
-/** Signed in, but Firebase refuses everything: the account is not in the allow list. */
+/** Signed in, but Firebase refuses everything (e.g. the rules are not published yet). */
 const notAllowed = () => Boolean(account.user) && artists.state === "error" && artists.code === "permission-denied";
 
 function buildLabel() {
@@ -731,57 +726,6 @@ async function clearNovita() {
 
 // ------------------------------------------------------------------ account (Impostazioni)
 
-// ------------------------------------------------------------------ allow list (administrator only)
-
-const isAdmin = () => allowList.state === "ok" && allowList.data.admin === account.user?.uid;
-
-function allowListCard() {
-    if (!isAdmin()) return "";
-    const emails = Array.isArray(allowList.data.email) ? allowList.data.email : [];
-    const rows = emails.length
-        ? `<ul class="allow-list">${emails.map((e) => `<li><span>${esc(e)}</span>
-            <button class="link-button" data-action="allow-remove" data-email="${esc(e)}">togli</button></li>`).join("")}</ul>`
-        : `<p class="small">Per ora entri solo tu.</p>`;
-    const error = allowList.error ? `<p class="error">${esc(allowList.error)}</p>` : "";
-    return `<div class="card"><p><strong>Persone ammesse</strong></p>
-        <p class="small">Solo tu (l'amministratore) e queste email Google possono usare CNS; ognuno vede solo le sue liste.</p>
-        ${rows}
-        <input type="text" id="allow-email" value="${esc(allowDraft)}" placeholder="email@gmail.com" inputmode="email" autocomplete="off" autocapitalize="off" spellcheck="false">
-        <p class="card-action"><button class="btn btn-primary" data-action="allow-add"${emails.length >= MAX_ALLOWED ? " disabled" : ""}>Aggiungi</button></p>
-        ${error}</div>`;
-}
-
-async function allowListAction(button) {
-    const emails = Array.isArray(allowList.data.email) ? allowList.data.email : [];
-    allowList.error = "";
-    let next;
-    if (button.dataset.action === "allow-add") {
-        const email = allowDraft.trim().toLowerCase();
-        if (!EMAIL_PATTERN.test(email)) {
-            allowList.error = "Scrivi un indirizzo email valido.";
-            render();
-            return;
-        }
-        if (emails.includes(email)) {
-            allowList.error = "Questa email è già nella lista.";
-            render();
-            return;
-        }
-        next = [...emails, email];
-    } else {
-        const email = button.dataset.email;
-        if (!confirm(`Togliere ${email}? Non potrà più usare CNS (le sue liste restano salvate).`)) return;
-        next = emails.filter((e) => e !== email);
-    }
-    try {
-        await saveAllowList(next);
-        allowDraft = "";
-    } catch (err) {
-        allowList.error = explainError(err);
-    }
-    render();
-}
-
 // ------------------------------------------------------------------ backup (Impostazioni)
 
 function backupCard() {
@@ -839,7 +783,7 @@ function pageImpostazioni() {
     // On the PC two columns: the account on the left, notifications, backup and app on the right
     return header("Impostazioni", "Il tuo account, le notifiche e l'app.")
         + `<div class="settings-grid"><section>
-        <h2>Account</h2>${accountCard()}${githubCard()}${allowListCard()}
+        <h2>Account</h2>${accountCard()}${githubCard()}
         </section><section>
         <h2>Notifiche</h2>
         ${ntfyCard()}
@@ -882,13 +826,15 @@ function accountCard() {
         ${error}<p class="card-action button-row">
             <button class="btn" data-action="copy-uid">${copied ? "Copiato ✓" : "Copia codice"}</button>
             <button class="btn" data-action="sign-out"${disabled}>Esci</button>
-        </p></div>`;
+        </p>
+        <p class="card-action"><button class="link-button danger" data-action="delete-account"${disabled}>Elimina l'account</button></p>
+        </div>`;
 }
 
 function githubCard() {
     if (!account.user) return "";
     let text;
-    if (notAllowed()) text = `<span class="error">non disponibile: il tuo account non è tra le persone ammesse</span>`;
+    if (notAllowed()) text = `<span class="error">non disponibile: Firebase non fa entrare questo account</span>`;
     else if (github.state === "loading") text = `<span class="small">lettura…</span>`;
     else if (github.state === "error") text = `<span class="error">${esc(github.error)}</span>`;
     else if (!github.data) text = "mai finora";
@@ -917,14 +863,12 @@ function followAccount() {
     userSettings = { state: uid ? "loading" : "idle", data: {}, error: "" };
     novita = { state: uid ? "loading" : "idle", list: [], error: "" };
     anteprime = { state: uid ? "loading" : "idle", list: [], error: "" };
-    allowList = { state: "idle", data: {}, error: "" };
     if (!uid) return;
     stopWatching.push(watchDocument(`utenti/${uid}`,
         (data) => {
             userSettings = { state: "ok", data: data || {}, error: "" };
-            // The e-mail goes with the settings: the check on GitHub uses it to skip people no longer admitted
-            const email = (account.user?.email || "").toLowerCase();
-            if (email && userSettings.data.email !== email) saveSettings(uid, { email }).catch(() => { /* not admitted */ });
+            // The old versions saved the e-mail here, for the list of invited people: not needed any more
+            if ("email" in userSettings.data) forgetEmail(uid).catch(() => { /* next time */ });
             render();
         },
         (err) => { userSettings = { state: "error", data: {}, error: explainError(err) }; render(); }));
@@ -940,10 +884,6 @@ function followAccount() {
     stopWatching.push(watchArtists(uid,
         (list) => { artists = { state: "ok", list, error: "" }; render(); },
         (err) => { artists = { state: "error", list: [], error: explainError(err), code: err?.code || "" }; render(); }));
-    // Only the administrator can read the allow list: for everybody else this is refused, and that is fine
-    stopWatching.push(watchDocument("config/ammessi",
-        (data) => { allowList = { state: "ok", data: data || {}, error: "" }; render(); },
-        () => { allowList = { state: "none", data: {}, error: "" }; render(); }));
 }
 
 async function accountAction(action) {
@@ -959,11 +899,23 @@ async function accountAction(action) {
         render();
         return;
     }
+    if (action === "delete-account" && !confirm("Eliminare l'account?\n\nCancello da Firebase i tuoi artisti con note e "
+        + "segnalibri, le Novità, le uscite in arrivo, i telefoni registrati per le notifiche e l'account stesso, anche per "
+        + "l'app Android. Non si può annullare: prima, se vuoi, scarica la copia di sicurezza.\n\nPer sicurezza Google ti "
+        + "chiede di confermare chi sei.")) return;
     account.busy = true;
     render();
     try {
-        await (action === "sign-in" ? signIn() : signOutUser());
+        if (action === "delete-account") {
+            stopWatching.forEach((stop) => stop()); // no more listening to what is being deleted
+            stopWatching = [];
+            await deleteAccount();
+            alert("Account eliminato.");
+        } else {
+            await (action === "sign-in" ? signIn() : signOutUser());
+        }
     } catch (err) {
+        if (action === "delete-account" && account.user) followAccount(); // nothing (or not all) deleted: listen again
         account.error = explainError(err);
     }
     account.busy = false;
@@ -1018,7 +970,7 @@ function render() {
     if (typing?.id === "search" && view.key === "cerca" && app.querySelector("#results")) {
         // Typing a search: redraw only the results, so the box keeps the focus and the keyboard
         app.querySelector("#results").innerHTML = searchResults(route().params.get("lista") === "recuperando" ? "recuperando" : "controllare");
-    } else if ((typing?.id === "nota" && view.key === "artista") || (["ntfy-topic", "allow-email"].includes(typing?.id) && view.key === "impostazioni")) {
+    } else if ((typing?.id === "nota" && view.key === "artista") || (typing?.id === "ntfy-topic" && view.key === "impostazioni")) {
         // Writing in a box: leave the page as it is until the box is left
     } else {
         app.innerHTML = view.render();
@@ -1067,13 +1019,12 @@ document.addEventListener("click", (e) => {
     const button = e.target.closest("[data-action]");
     if (!button) return;
     const action = button.dataset.action;
-    if (["sign-in", "sign-out", "copy-uid"].includes(action)) accountAction(action);
+    if (["sign-in", "sign-out", "copy-uid", "delete-account"].includes(action)) accountAction(action);
     if (["add", "move", "remove"].includes(action)) artistAction(button);
     if (["disco-kind", "disco-order", "disco-reload"].includes(action)) discographyAction(button);
     if (action.startsWith("bm-") && action !== "bm-auto") bookmarkAction(button);
     if (action === "alert-kind") alertAction(button);
     if (action === "ntfy-save" || action === "ntfy-test") ntfyAction(action);
-    if (action === "allow-add" || action === "allow-remove") allowListAction(button);
     if (action === "backup-download") downloadBackup();
     if (action === "novita-clear") clearNovita();
     if (action === "install" && installPrompt) {
@@ -1084,7 +1035,6 @@ document.addEventListener("click", (e) => {
 
 document.addEventListener("input", (e) => {
     if (e.target.id === "ntfy-topic") ntfyDraft = e.target.value;
-    if (e.target.id === "allow-email") allowDraft = e.target.value;
     if (e.target.id !== "search") return;
     search.query = e.target.value;
     scheduleSearch();
@@ -1098,7 +1048,7 @@ document.addEventListener("change", (e) => {
 
 document.addEventListener("focusout", (e) => {
     // After leaving the note box, draw the page again with what was saved
-    if (["nota", "ntfy-topic", "allow-email"].includes(e.target.id)) setTimeout(render, 0);
+    if (["nota", "ntfy-topic"].includes(e.target.id)) setTimeout(render, 0);
 });
 
 window.addEventListener("beforeinstallprompt", (e) => {

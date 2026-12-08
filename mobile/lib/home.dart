@@ -42,7 +42,7 @@ const cnsPages = [
     'Impostazioni',
     Icons.settings_outlined,
     Icons.settings,
-    'Account, notifiche, persone ammesse e copia di sicurezza.',
+    'Account, notifiche e copia di sicurezza.',
   ),
 ];
 

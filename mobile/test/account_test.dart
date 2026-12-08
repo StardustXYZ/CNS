@@ -7,26 +7,23 @@ import 'fakes.dart';
 
 void main() {
   group("l'account", () {
-    test("Google: ammesso, e l'amministratore riceve la lista", () async {
+    test("Google: si entra subito, e la vecchia email salvata nelle impostazioni va via", () async {
       final backend = FakeBackend();
       final store = AccountStore(backend);
       await store.signInWithGoogle();
       await settle();
       expect(store.user!.email, 'Capo@gmail.com');
       expect(store.admission, Admission.admitted);
-      expect(store.isAdmin, isTrue);
-      expect(store.allowed, ['amico@example.com']);
       await settle();
-      expect(backend.remembered['capo'], 'capo@gmail.com'); // in minuscolo, come nell'app web
+      expect(backend.forgotten, ['capo']);
       await store.signOut();
       await settle();
       expect(store.user, isNull);
       expect(store.admission, Admission.none);
-      expect(store.isAdmin, isFalse);
     });
 
     test("un account nuovo con email aspetta la conferma, poi viene controllato", () async {
-      final backend = FakeBackend()..allowed.add('nuovo@example.com');
+      final backend = FakeBackend();
       final store = AccountStore(backend);
       await store.register('nuovo@example.com', 'password1');
       await settle();
@@ -38,18 +35,38 @@ void main() {
       expect(await store.reloadVerified(), isTrue);
       await settle();
       expect(store.admission, Admission.admitted);
-      expect(store.isAdmin, isFalse);
     });
 
-    test('chi non è nella lista resta fuori', () async {
+    test('chiunque con l’email confermata entra, senza inviti', () async {
       final backend = FakeBackend()
-        ..accounts['estraneo@example.com'] = 'password1'
-        ..verifiedEmails.add('estraneo@example.com');
+        ..accounts['sconosciuto@example.com'] = 'password1'
+        ..verifiedEmails.add('sconosciuto@example.com');
       final store = AccountStore(backend);
-      await store.signInWithEmail('estraneo@example.com', 'password1');
+      await store.signInWithEmail('sconosciuto@example.com', 'password1');
+      await settle();
+      expect(store.admission, Admission.admitted);
+    });
+
+    test('se Firebase rifiuta lo stesso, l’account resta fuori e non si tocca niente', () async {
+      final backend = FakeBackend()..refused = true;
+      final store = AccountStore(backend);
+      await store.signInWithEmail('amico@example.com', 'segreta1');
       await settle();
       expect(store.admission, Admission.notAdmitted);
-      expect(backend.remembered, isEmpty);
+      expect(backend.forgotten, isEmpty);
+    });
+
+    test('eliminare: se Firebase chiede di confermare, prima la conferma, poi si cancella', () async {
+      final backend = FakeBackend()..needsReauth = true;
+      final store = AccountStore(backend);
+      await store.signInWithEmail('amico@example.com', 'segreta1');
+      await settle();
+      expect(() => store.deleteAccount(), throwsA(isA<ReauthNeeded>().having((e) => e.google, 'google', isFalse)));
+      expect(backend.deleted, isEmpty);
+      await expectLater(store.reauthenticate(password: 'sbagliata'), throwsA(isA<AccountError>()));
+      await store.reauthenticate(password: 'segreta1');
+      await store.deleteAccount();
+      expect(backend.deleted, ['amico']);
     });
 
     test('password sbagliata: errore con parole chiare', () async {
@@ -69,16 +86,6 @@ void main() {
       backend.offline = false;
       await store.checkAdmission();
       expect(store.admission, Admission.admitted);
-    });
-
-    test("la lista degli ammessi: minuscolo, senza doppioni, in ordine", () async {
-      final backend = FakeBackend();
-      final store = AccountStore(backend);
-      await store.signInWithGoogle();
-      await settle();
-      await store.setAllowList(['Zeta@Example.com', 'amico@example.com', ' amico@example.com ', '']);
-      expect(backend.allowed, ['amico@example.com', 'zeta@example.com']);
-      expect(store.allowed, backend.allowed);
     });
 
     test('senza Firebase l’accesso non è disponibile', () async {
@@ -113,7 +120,7 @@ void main() {
       expect(tester.takeException(), isNull);
     });
 
-    testWidgets("con Google si entra nell'app; l'amministratore vede le persone ammesse", (tester) async {
+    testWidgets("con Google si entra nell'app, e non c'è più la lista degli ammessi", (tester) async {
       await openApp(tester);
       await tester.tap(find.text('Accedi con Google'));
       await tester.pumpAndSettle();
@@ -122,19 +129,14 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Capo · Capo@gmail.com'), findsOneWidget);
       expect(find.text('Codice utente: capo'), findsOneWidget);
-      await tester.tap(find.text('Persone ammesse (1)'));
-      await tester.pumpAndSettle();
-      expect(find.text('amico@example.com'), findsOneWidget);
-      await tester.enterText(find.byType(TextField), 'Nuova@Example.com');
-      await tester.tap(find.text('Aggiungi'));
-      await tester.pumpAndSettle();
-      expect(find.text('nuova@example.com'), findsOneWidget);
+      expect(find.textContaining('ammess'), findsNothing);
       expect(tester.takeException(), isNull);
     });
 
-    testWidgets("con email: chi non è nella lista vede il messaggio e il codice utente", (tester) async {
+    testWidgets("con email: se Firebase rifiuta, il messaggio e il codice utente", (tester) async {
       final backend = await openApp(tester);
       backend
+        ..refused = true
         ..accounts['estraneo@example.com'] = 'password1'
         ..verifiedEmails.add('estraneo@example.com');
       await tester.tap(find.text('Accedi con email e password'));
@@ -143,9 +145,55 @@ void main() {
       await tester.enterText(find.widgetWithText(TextField, 'Password'), 'password1');
       await tester.tap(find.widgetWithText(FilledButton, 'Accedi'));
       await tester.pumpAndSettle();
-      expect(find.textContaining('non è tra le persone ammesse'), findsOneWidget);
+      expect(find.textContaining('Firebase non fa entrare questo account'), findsOneWidget);
       expect(find.text('Codice utente: estraneo'), findsOneWidget);
       expect(find.byType(NavigationBar), findsNothing);
+    });
+
+    testWidgets("eliminare con Google: conferma, nuova conferma dell'identità, poi l'accesso", (tester) async {
+      final backend = await openApp(tester);
+      backend.needsReauth = true;
+      await tester.tap(find.text('Accedi con Google'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.descendant(of: find.byType(NavigationBar), matching: find.text('Impostazioni')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Elimina l’account'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(FilledButton, 'Elimina'));
+      await tester.pumpAndSettle();
+      expect(backend.reauths, [null]); // Google's window, no password
+      expect(backend.deleted, ['capo']);
+      expect(find.text('Accedi con Google'), findsOneWidget);
+    });
+
+    testWidgets("eliminare con la password: chiudendo la finestra non si cancella niente", (tester) async {
+      final backend = await openApp(tester);
+      backend.needsReauth = true;
+      await tester.tap(find.text('Accedi con email e password'));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.widgetWithText(TextField, 'Email'), 'amico@example.com');
+      await tester.enterText(find.widgetWithText(TextField, 'Password'), 'segreta1');
+      await tester.tap(find.widgetWithText(FilledButton, 'Accedi'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.descendant(of: find.byType(NavigationBar), matching: find.text('Impostazioni')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Elimina l’account'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(FilledButton, 'Elimina'));
+      await tester.pumpAndSettle();
+      expect(find.text('Conferma chi sei'), findsOneWidget);
+      await tester.tap(find.text('Annulla'));
+      await tester.pumpAndSettle();
+      expect(backend.deleted, isEmpty);
+      await tester.tap(find.text('Elimina l’account'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(FilledButton, 'Elimina'));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.widgetWithText(TextField, 'Password'), 'segreta1');
+      await tester.tap(find.widgetWithText(FilledButton, 'Conferma'));
+      await tester.pumpAndSettle();
+      expect(backend.reauths, ['segreta1']);
+      expect(backend.deleted, ['amico']);
     });
 
     testWidgets("uscire chiede conferma e riporta all'accesso", (tester) async {

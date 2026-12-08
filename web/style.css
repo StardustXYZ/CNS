@@ -304,8 +304,6 @@ textarea { resize: vertical; }
 .release.coming.today { background: var(--surface-2); }
 
 /* ---- Allow list (administrator) ---- */
-.allow-list { list-style: none; margin: 0.5rem 0; display: flex; flex-direction: column; gap: 0.3rem; }
-.allow-list li { display: flex; justify-content: space-between; gap: 0.75rem; align-items: center; overflow-wrap: anywhere; }
 label.btn { cursor: pointer; }
 
 /* ---- PC: wider screens use the space ---- */
@@ -338,3 +336,5 @@ label.btn { cursor: pointer; }
     .release:hover, a.artist-card:hover { background: var(--surface-2); }
     .chip:hover { border-color: var(--accent); }
 }
+
+.link-button.danger { color: var(--red); }

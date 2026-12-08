@@ -54,11 +54,12 @@ Future<void> main() async {
   final discographies = DiscographyStore(deezer, FileDiscoCache());
   final backup = BackupService(account, artists, news, backupBackend, PickerFiles());
   final notifications = push != null && phones != null ? NotificationStore(account, phones, push) : null;
-  // The version of this APK: shown in Impostazioni and compared with the releases on GitHub
+  // The version of the app: shown in Impostazioni and, only in the APK given by hand,
+  // compared with the releases on GitHub (not in the versions for the stores)
   UpdateStore? updates;
   try {
     appVersion = (await PackageInfo.fromPlatform()).version;
-    updates = UpdateStore(currentVersion: appVersion);
+    if (selfUpdates) updates = UpdateStore(currentVersion: appVersion);
   } catch (err) {
     debugPrint('Versione non letta: $err');
   }

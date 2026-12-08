@@ -2,8 +2,8 @@
 
 1. Checks that the FCM API answers for the project (a message only validated, to a token
    that does not exist: FCM must say that the token is not valid, not that the API is off).
-2. Sends a test notification to the phones of the administrator (config/ammessi.admin),
-   registered in the app with "Notifiche su questo telefono". Nobody else gets it.
+2. Sends a test notification to the phones of the administrator (the user code in
+   config/ammessi.admin: the old list of invited people, now only used for this test), registered in the app with "Notifiche su questo telefono". Nobody else gets it.
 
 The report shows only numbers: never user codes or tokens.
 
@@ -21,7 +21,7 @@ import sys
 from zoneinfo import ZoneInfo
 
 from app.config import settings
-from app.controllo import ALLOW_LIST_PATH, phones_by_user
+from app.controllo import phones_by_user
 from app.services.fcm import FCM_SCOPES, FcmClient, PushError, PushSender
 from app.services.firestore import (
     DocumentStore, FirestoreClient, FirestoreError, service_account_info, service_account_token,
@@ -29,6 +29,7 @@ from app.services.firestore import (
 from app.services.ntfy import Notification
 
 FAKE_TOKEN = "token-che-non-esiste"
+ADMIN_PATH = "config/ammessi"  # field "admin": who gets the test (closed to the apps by the rules)
 
 
 async def check_api(fcm: FcmClient) -> str:
@@ -45,8 +46,7 @@ async def check_api(fcm: FcmClient) -> str:
 
 async def send_test(db: DocumentStore, push: PushSender, now: datetime) -> tuple[int, int, int]:
     """Sends the test to the administrator's phones: (phones, delivered, gone)."""
-    allow_list = await db.get(ALLOW_LIST_PATH) or {}
-    admin = allow_list.get("admin")
+    admin = (await db.get(ADMIN_PATH) or {}).get("admin")
     phones = phones_by_user(await db.collection_group("telefoni")).get(admin, []) if admin else []
     notification = Notification(
         title="Prova di CNS",

@@ -8,7 +8,7 @@ Le uscite nuove degli artisti che segui, e le discografie da recuperare dall'ini
   (remix, deluxe, versioni) uniti sotto l'originale e la spunta per canzone.
 - **Novità**: le uscite nuove e quelle in arrivo, con Spotify, Deezer e Apple Music a un tocco.
 
-L'accesso è solo su invito: chi gestisce CNS aggiunge la tua email alla lista delle persone ammesse.
+Serve un account (Google, oppure email e password con l'email confermata): ognuno vede solo i suoi artisti. Privacy: https://stardustxyz.github.io/CNS/privacy.html
 
 ## Le parti
 

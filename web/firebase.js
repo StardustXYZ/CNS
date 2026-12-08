@@ -74,12 +74,37 @@ export async function restoreArtists(uid, artists) {
     }
 }
 
-// ------------------------------------------------------------------ allow list (administrator only)
+// ------------------------------------------------------------------ deleting the account
 
-/** Replace the e-mails admitted to CNS (config/ammessi.email); the rules let only the administrator do it. */
-export async function saveAllowList(emails) {
+/**
+ * "Elimina l'account": first Google's window again (Firebase deletes an account only after a
+ * recent sign-in, and so nothing is deleted if it is closed), then the data in Firestore
+ * (artists, Novità, In arrivo, phones, settings) and the account itself. What could not be
+ * deleted is removed by the check on GitHub within a few hours.
+ */
+export async function deleteAccount() {
+    const { auth, db, authMod, storeMod } = sdk;
+    const user = auth.currentUser;
+    if (!user) return;
+    const provider = new authMod.GoogleAuthProvider();
+    provider.setCustomParameters({ prompt: "select_account" });
+    await authMod.reauthenticateWithPopup(user, provider);
+    for (const name of ["artisti", "novita", "anteprime", "telefoni"]) {
+        const snap = await storeMod.getDocs(storeMod.collection(db, `utenti/${user.uid}/${name}`));
+        for (let i = 0; i < snap.docs.length; i += 400) { // Firestore takes up to 500 writes at once
+            const batch = storeMod.writeBatch(db);
+            snap.docs.slice(i, i + 400).forEach((d) => batch.delete(d.ref));
+            await batch.commit();
+        }
+    }
+    await storeMod.deleteDoc(storeMod.doc(db, `utenti/${user.uid}`));
+    await authMod.deleteUser(user);
+}
+
+/** Take away the e-mail the old versions saved in the settings (for the list of invited people). */
+export async function forgetEmail(uid) {
     const { db, storeMod } = sdk;
-    await storeMod.updateDoc(storeMod.doc(db, "config/ammessi"), { email: emails });
+    await storeMod.updateDoc(storeMod.doc(db, `utenti/${uid}`), { email: storeMod.deleteField() });
 }
 
 // ------------------------------------------------------------------ settings and Novità
@@ -152,10 +177,11 @@ export async function removeArtist(uid, id) {
 export function explainError(err) {
     const code = err?.code || "";
     if (code === "permission-denied") {
-        return "Accesso negato da Firebase: il tuo account non è tra le persone ammesse, oppure le regole di accesso non sono aggiornate.";
+        return "Accesso negato da Firebase: le regole di accesso non fanno entrare questo account. Esci e rientra; se succede ancora, scrivi a chi gestisce CNS.";
     }
     if (code === "auth/popup-blocked") return "Il browser ha bloccato la finestra di accesso: consenti i popup e riprova.";
-    if (code === "auth/popup-closed-by-user" || code === "auth/cancelled-popup-request") return "Accesso annullato.";
+    if (code === "auth/popup-closed-by-user" || code === "auth/cancelled-popup-request") return "Annullato: non è cambiato niente.";
+    if (code === "auth/user-mismatch") return "Hai scelto un altro account Google: scegli quello con cui sei entrato.";
     if (code === "auth/unauthorized-domain") return "Questo indirizzo non è tra i domini autorizzati di Firebase.";
     if (code === "auth/network-request-failed" || code === "unavailable") return "Nessuna connessione: riprova quando sei online.";
     return `Errore di Firebase (${code || err?.message || "sconosciuto"}).`;

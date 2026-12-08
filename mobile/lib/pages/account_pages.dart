@@ -124,14 +124,14 @@ class AccessGate extends StatelessWidget {
               child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
                 SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2)),
                 SizedBox(width: 10),
-                Text('Controllo se sei nella lista…', style: TextStyle(fontSize: 14, color: CnsColors.textMuted)),
+                Text('Controllo l’accesso…', style: TextStyle(fontSize: 14, color: CnsColors.textMuted)),
               ]),
             ));
           case Admission.notAdmitted:
-            text('Il tuo account non è tra le persone ammesse a CNS. Chiedi a chi ti ha dato l’app di aggiungere '
-                '${user.email}, poi tocca “Riprova”.', color: CnsColors.yellow);
+            text('Firebase non fa entrare questo account (${user.email}). Esci e rientra; se succede ancora, '
+                'scrivi a chi gestisce CNS.', color: CnsColors.yellow);
           case Admission.error:
-            text('Non riesco a controllare se sei nella lista. Controlla la connessione e riprova.', color: CnsColors.yellow);
+            text('Non riesco a controllare l’accesso. Controlla la connessione e riprova.', color: CnsColors.yellow);
         }
         if (account.admission == Admission.notAdmitted || account.admission == Admission.error) {
           children.add(FilledButton(onPressed: account.busy ? null : account.checkAdmission, child: const Text('Riprova')));
@@ -322,114 +322,6 @@ class _EmailLoginPageState extends State<EmailLoginPage> {
                 )
               else
                 TextButton(onPressed: busy ? null : _reset, child: const Text('Password dimenticata?')),
-            ],
-          ),
-        );
-      },
-    );
-  }
-}
-
-/// The administrator's page: the e-mails admitted to CNS (config/ammessi.email).
-class AllowListPage extends StatefulWidget {
-  const AllowListPage({super.key, required this.account});
-
-  final AccountStore account;
-
-  @override
-  State<AllowListPage> createState() => _AllowListPageState();
-}
-
-class _AllowListPageState extends State<AllowListPage> {
-  final _email = TextEditingController();
-
-  @override
-  void dispose() {
-    _email.dispose();
-    super.dispose();
-  }
-
-  Future<void> _add() async {
-    final email = _email.text.trim().toLowerCase();
-    if (!looksLikeEmail(email)) {
-      say(context, 'Scrivi un indirizzo email valido.');
-      return;
-    }
-    final list = widget.account.allowed ?? const [];
-    if (list.contains(email)) {
-      say(context, '$email è già nella lista.');
-      return;
-    }
-    if (list.length >= maxAllowed) {
-      say(context, 'La lista può avere al massimo $maxAllowed email.');
-      return;
-    }
-    if (await attempt(context, () => widget.account.setAllowList([...list, email]))) _email.clear();
-  }
-
-  Future<void> _remove(String email) async {
-    final ok = await showDialog<bool>(
-      context: context,
-      builder: (dialog) => AlertDialog(
-        title: const Text('Togliere dalla lista?'),
-        content: Text('$email non potrà più entrare in CNS e non riceverà più notifiche. I suoi artisti restano salvati.'),
-        actions: [
-          TextButton(onPressed: () => Navigator.of(dialog).pop(false), child: const Text('Annulla')),
-          FilledButton(onPressed: () => Navigator.of(dialog).pop(true), child: const Text('Togli')),
-        ],
-      ),
-    );
-    if (ok == true && mounted) {
-      await attempt(context, () => widget.account.setAllowList([...?widget.account.allowed]..remove(email)));
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return ListenableBuilder(
-      listenable: widget.account,
-      builder: (context, _) {
-        final list = widget.account.allowed ?? const <String>[];
-        return Scaffold(
-          appBar: AppBar(title: const Text('Persone ammesse')),
-          body: ListView(
-            padding: const EdgeInsets.all(16),
-            children: [
-              const Text(
-                  'Chi è in questa lista può entrare in CNS con Google, oppure con email e password '
-                  '(l’email va confermata). Ognuno vede solo i suoi artisti; tu non vedi i loro. '
-                  'La stessa lista vale anche per l’app web.',
-                  style: TextStyle(fontSize: 13, color: CnsColors.textMuted, height: 1.35)),
-              const SizedBox(height: 14),
-              Row(
-                children: [
-                  Expanded(
-                    child: TextField(
-                      controller: _email,
-                      keyboardType: TextInputType.emailAddress,
-                      autocorrect: false,
-                      onSubmitted: (_) => _add(),
-                      decoration: const InputDecoration(
-                          labelText: 'Email da aggiungere', border: OutlineInputBorder(), isDense: true),
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  FilledButton(onPressed: widget.account.busy ? null : _add, child: const Text('Aggiungi')),
-                ],
-              ),
-              const SizedBox(height: 14),
-              if (list.isEmpty) const Text('Nessuno per ora, a parte te.', style: TextStyle(color: CnsColors.textMuted)),
-              for (final email in list)
-                ListTile(
-                  contentPadding: EdgeInsets.zero,
-                  leading: const Icon(Icons.person_outline),
-                  title: Text(email),
-                  trailing: IconButton(
-                    tooltip: 'Togli $email',
-                    icon: const Icon(Icons.remove_circle_outline),
-                    onPressed: widget.account.busy ? null : () => _remove(email),
-                  ),
-                ),
             ],
           ),
         );

@@ -2,17 +2,19 @@ import 'dart:async';
 
 import 'package:cns/data/account.dart';
 
-/// Firebase as the rules would answer: "capo" (Google) is the administrator,
-/// amico@example.com is in the list.
+/// Firebase as the rules would answer: every account with a confirmed e-mail gets in
+/// ("capo" signs in with Google, amico@example.com with a password).
 class FakeBackend implements AccountBackend {
   final _users = StreamController<AccountUser?>.broadcast();
   AccountUser? _current;
-  List<String> allowed = ['amico@example.com'];
   final accounts = <String, String>{'amico@example.com': 'segreta1'}; // e-mail -> password
   final verifiedEmails = <String>{'amico@example.com'};
   final sent = <String>[];
-  final remembered = <String, String>{}; // uid -> e-mail saved in the settings
+  final forgotten = <String>[]; // uids whose old e-mail was taken off the settings
   bool offline = false;
+  bool refused = false; // the rules refuse the account (e.g. not published yet)
+  bool needsReauth = false; // Firebase wants a recent sign-in before deleting
+  final reauths = <String?>[]; // the passwords given to confirm (null: Google)
 
   static const capo = AccountUser(uid: 'capo', email: 'Capo@gmail.com', verified: true, name: 'Capo', google: true);
 
@@ -63,22 +65,24 @@ class FakeBackend implements AccountBackend {
   @override
   Future<bool> isAdmitted(String uid) async {
     if (offline) throw Exception('unavailable');
-    return uid == 'capo' || allowed.contains(_current?.email.toLowerCase());
+    return !refused && (_current?.verified ?? false);
   }
 
   @override
-  Future<List<String>?> allowList() async => _current?.uid == 'capo' ? [...allowed] : null;
+  Future<void> forgetEmail(String uid) async => forgotten.add(uid);
 
   @override
-  Future<void> saveAllowList(List<String> emails) async => allowed = emails;
-
-  @override
-  Future<void> rememberEmail(String uid, String email) async => remembered[uid] = email;
+  Future<void> reauthenticate({String? password}) async {
+    if (password != null && accounts[_current!.email] != password) throw const AccountError('Password sbagliata.');
+    reauths.add(password);
+    needsReauth = false;
+  }
 
   final deleted = <String>[];
 
   @override
   Future<void> deleteAccount() async {
+    if (needsReauth) throw ReauthNeeded(google: _current!.google);
     deleted.add(_current!.uid);
     _set(null);
   }

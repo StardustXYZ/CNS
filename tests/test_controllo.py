@@ -82,9 +82,8 @@ def store_with_history(rows, extra_docs=None):
     docs = {
         f"visti/{AVA}": seen_from(AVA, "Ava Max", AVA_OLD),
         f"visti/{GAGA}": seen_from(GAGA, "Lady Gaga", GAGA_OLD),
-        "config/ammessi": {"admin": "vincenzo", "email": ["amica@example.com"]},
         "utenti/vincenzo": {"ntfy": "argomento-di-vincenzo"},
-        "utenti/amica": {"ntfy": "argomento-dell-amica", "email": "amica@example.com"},
+        "utenti/amica": {"ntfy": "argomento-dell-amica"},
         **(extra_docs or {}),
     }
     return FakeStore(artists(*rows), docs)
@@ -202,20 +201,18 @@ async def test_status_and_report_have_numbers_but_no_names_codes_or_topics():
         assert secret not in report
 
 
-async def test_people_removed_from_the_allow_list_get_nothing():
-    allow = {"admin": "vincenzo", "email": ["Amica@Example.com"]}
+async def test_without_the_list_of_accounts_everyone_with_data_is_told():
+    # The rules let only accounts with a confirmed e-mail write their artists: anyone found
+    # here gets the news, with no list of invited people
     store = store_with_history(
-        [("vincenzo", AVA, "Ava Max", "controllare", {}), ("amica", AVA, "Ava Max", "controllare", {}),
-         ("ex", AVA, "Ava Max", "controllare", {})],
-        {"config/ammessi": allow,
-         "utenti/amica": {"ntfy": "argomento-dell-amica", "email": "amica@example.com"},
-         "utenti/ex": {"ntfy": "argomento-dell-ex", "email": "ex@example.com"}},
+        [("vincenzo", AVA, "Ava Max", "controllare", {}), ("nuova", AVA, "Ava Max", "controllare", {})],
+        {"utenti/nuova": {"ntfy": "argomento-della-nuova"}},
     )
     ntfy = FakeNtfy()
     lines = await run_check(store, FakeDeezer({AVA: AVA_OLD + [rel(3, "Christmas Wonderland", "2026-11-06")]}), NOW, ntfy)
-    assert sorted(topic for topic, _ in ntfy.sent) == ["argomento-dell-amica", "argomento-di-vincenzo"]
-    assert "utenti/ex/novita/3" not in store.docs
-    assert "| Persone non più ammesse (saltate) | 1 |" in lines
+    assert sorted(topic for topic, _ in ntfy.sent) == ["argomento-della-nuova", "argomento-di-vincenzo"]
+    assert "| Account con l'email non confermata (saltati) | 0 |" in lines
+    assert not any("Elenco degli account" in line for line in lines)
 
 
 # ---- A failure must not lose news: "seen" is written only once the people are told ----
@@ -314,27 +311,6 @@ async def test_seen_releases_only_grow():
     after = seen_state(artist, AVA_OLD, NOW, before)
     assert after["ids"] == before["ids"] and after["chiavi"] == before["chiavi"]
     assert seen_state(artist, AVA_OLD, NOW, None)["ids"] == ["1", "2"]  # first time: only what is there
-
-
-async def test_without_the_allow_list_nobody_is_told():
-    # The rules let nobody in without config/ammessi: the check does the same, it does not
-    # fall back to "everybody".
-    store = store_with_history([("vincenzo", AVA, "Ava Max", "controllare", {}), ("amica", AVA, "Ava Max", "controllare", {})])
-    del store.docs["config/ammessi"]
-    ntfy = FakeNtfy()
-    lines = await run_check(store, FakeDeezer({AVA: AVA_OLD + [AVA_NEW]}), NOW, ntfy)
-    assert ntfy.sent == []
-    assert not any(p.startswith("utenti/") and "/novita/" in p for p in store.docs)
-    assert "| Persone non più ammesse (saltate) | 2 |" in lines
-    assert any("lista delle persone ammesse" in line for line in lines)  # said at the top of the report
-
-
-async def test_the_administrator_alone_is_enough():
-    store = store_with_history([("vincenzo", AVA, "Ava Max", "controllare", {})], {"config/ammessi": {"admin": "vincenzo"}})
-    ntfy = FakeNtfy()
-    lines = await run_check(store, FakeDeezer({AVA: AVA_OLD + [AVA_NEW]}), NOW, ntfy)
-    assert [t for t, _ in ntfy.sent] == ["argomento-di-vincenzo"]
-    assert not any("lista delle persone ammesse" in line for line in lines)
 
 
 class PhoneStore(FakeStore):

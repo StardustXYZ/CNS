@@ -90,7 +90,9 @@ class AppInfoCard extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Text('CNS per Android, versione $version.'),
+          Text('CNS, versione $version.'),
+          const Text('Uscite, copertine e foto da Deezer; uscite annunciate da iTunes.',
+              style: TextStyle(fontSize: 12, color: CnsColors.textMuted)),
           if (status.isNotEmpty) Text(status),
           const SizedBox(height: 8),
           Wrap(spacing: 8, runSpacing: 8, children: [
@@ -118,6 +120,10 @@ class AppInfoCard extends StatelessWidget {
   }
 }
 
+/// The public pages the stores ask for (published with the web app on GitHub Pages).
+const privacyUrl = 'https://stardustxyz.github.io/CNS/privacy.html';
+const deleteAccountUrl = 'https://stardustxyz.github.io/CNS/elimina-account.html';
+
 /// "Privacy": what CNS keeps, where, who sees it, and how to delete it. In plain words.
 class PrivacyPage extends StatelessWidget {
   const PrivacyPage({super.key});
@@ -125,8 +131,8 @@ class PrivacyPage extends StatelessWidget {
   static const sections = [
     (
       'Cosa salva CNS',
-      'L’account usa Firebase, un servizio di Google. Lì sono salvati: la tua email (e il nome, se entri '
-          'con Google), gli artisti che segui con le loro liste e note, il segnalibro e le canzoni spuntate, '
+      'L’account usa Firebase, un servizio di Google. Lì sono salvati: la tua email e il nome, se entri '
+          'con Google (nell’elenco degli account di Firebase), gli artisti che segui con le loro liste e note, il segnalibro e le canzoni spuntate, '
           'i tipi di uscita per cui vuoi gli avvisi, le Novità e le uscite in arrivo trovate per te, '
           'l’argomento ntfy se lo hai scelto, e un codice per ogni telefono dove hai acceso le notifiche.'
     ),
@@ -137,9 +143,9 @@ class PrivacyPage extends StatelessWidget {
     ),
     (
       'Chi vede i tuoi dati',
-      'Nell’app nessun altro: ogni account legge e scrive solo i suoi dati. Chi gestisce CNS vede nell’app '
-          'solo la lista delle email ammesse. Ha però accesso alla console di Firebase, dove i dati si '
-          'potrebbero vedere: non li guarda, non li condivide e non li usa per altro.'
+      'Nell’app nessun altro: ogni account legge e scrive solo i suoi dati. Chi gestisce CNS ha accesso '
+          'alla console di Firebase, dove i dati si potrebbero vedere: non li guarda, non li condivide e non '
+          'li usa per altro.'
     ),
     (
       'Controllo e notifiche',
@@ -150,13 +156,16 @@ class PrivacyPage extends StatelessWidget {
     (
       'Cosa non fa',
       'Niente pubblicità, niente statistiche su come usi l’app, niente dati venduti o dati a terzi oltre a '
-          'Google (Firebase), GitHub, Deezer e iTunes, che servono per farla funzionare.'
+          'Google (Firebase), GitHub, Deezer e iTunes, che servono per farla funzionare. I dati delle uscite, '
+          'le copertine e le foto vengono da Deezer; le uscite annunciate da iTunes.'
     ),
     (
       'Cancellare i dati',
       'In Impostazioni, «Elimina l’account» cancella da Firebase i tuoi artisti, le Novità, le uscite in '
           'arrivo, i telefoni registrati e l’account stesso. Non si può annullare: prima, se vuoi, salva la '
-          'copia di sicurezza.'
+          'copia di sicurezza. Se qualcosa resta (per esempio senza connessione), lo cancella il controllo '
+          'su GitHub entro poche ore. Senza l’app: stardustxyz.github.io/CNS/elimina-account.html. '
+          'La stessa informativa è su stardustxyz.github.io/CNS/privacy.html.'
     ),
   ];
 
@@ -173,6 +182,18 @@ class PrivacyPage extends StatelessWidget {
             Text(text, style: const TextStyle(fontSize: 14, height: 1.45, color: CnsColors.text)),
             const SizedBox(height: 16),
           ],
+          Wrap(spacing: 8, runSpacing: 8, children: [
+            OutlinedButton.icon(
+              onPressed: () => openLink(context, privacyUrl),
+              icon: const Icon(Icons.open_in_new, size: 18),
+              label: const Text('Informativa sul web'),
+            ),
+            OutlinedButton.icon(
+              onPressed: () => openLink(context, deleteAccountUrl),
+              icon: const Icon(Icons.open_in_new, size: 18),
+              label: const Text('Elimina l’account dal web'),
+            ),
+          ]),
         ],
       ),
     );

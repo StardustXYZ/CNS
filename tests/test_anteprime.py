@@ -10,6 +10,7 @@ from zoneinfo import ZoneInfo
 import pytest
 
 from app.controllo import MAX_ATTEMPTS, FollowedArtist, run_check, seen_state
+from app.services.accounts import AccountsError
 from app.services.deezer import DeezerRelease
 from app.services.firestore import FirestoreError
 from app.services.itunes import ItunesArtist, ItunesError, ItunesRelease
@@ -94,15 +95,27 @@ def store(lista="controllare", extra=None, **artist_fields):
     return FakeStore({
         f"utenti/vincenzo/artisti/{AVA}": {"nome": "Ava Max", "lista": lista, **artist_fields},
         "utenti/vincenzo": {"ntfy": "argomento"},
-        "config/ammessi": {"admin": "vincenzo", "email": []},
         f"visti/{AVA}": seen,
         **(extra or {}),
     })
 
 
-async def run(s, itunes, deezer=AVA_DEEZER, now=NOW):
+class FakeDirectory:
+    """The accounts of Firebase: user code -> e-mail confirmed (missing: the account is gone)."""
+
+    def __init__(self, accounts, broken=False):
+        self.accounts, self.broken, self.asked = accounts, broken, []
+
+    async def lookup(self, uids):
+        self.asked.append(list(uids))
+        if self.broken:
+            raise AccountsError("HTTP 403")
+        return {u: v for u, v in self.accounts.items() if u in uids}
+
+
+async def run(s, itunes, deezer=AVA_DEEZER, now=NOW, directory=None, sweep=True):
     ntfy = FakeNtfy()
-    lines = await run_check(s, FakeDeezer(deezer), now, ntfy, itunes)
+    lines = await run_check(s, FakeDeezer(deezer), now, ntfy, itunes, None, directory, sweep)
     return ntfy, lines
 
 
@@ -316,36 +329,68 @@ async def test_a_failed_announcement_does_not_repeat_the_new_release_notificatio
     assert [n.title for n in second.sent] == ["In arrivo: Ava Max"]  # only the announcement
 
 
-# ---- People who are not admitted (any more) get nothing, not even the documents of "In arrivo" ----
+# ---- Accounts: a deleted one loses its data, an unconfirmed one gets nothing ----
 
-def with_a_removed_person(**extra):
-    s = store(extra={
-        "utenti/ex": {"ntfy": "argomento-dell-ex", "email": "ex@example.com"},
+def with_another_person(**extra):
+    return store(extra={
+        "utenti/ex": {"ntfy": "argomento-dell-ex"},
         f"utenti/ex/artisti/{AVA}": {"nome": "Ava Max", "lista": "controllare"},
+        "utenti/ex/novita/1": {"titolo": "Sweet but Psycho"},
+        "utenti/ex/telefoni/telefono-di-prova": {"token": "t"},
         **extra,
     })
-    return s
 
 
-async def test_a_person_not_admitted_gets_no_announcement_documents():
-    s = with_a_removed_person()
-    ntfy, lines = await run(s, FakeItunes(NEW_ALBUM))
+async def test_a_deleted_account_gets_nothing_and_all_its_data_go():
+    s = with_another_person()
+    ntfy, lines = await run(s, FakeItunes(NEW_ALBUM), directory=FakeDirectory({"vincenzo": True}))
+    assert not any(p.startswith("utenti/ex") for p in s.docs)
     assert "utenti/vincenzo/anteprime/950" in s.docs
+    assert [n.title for n in ntfy.sent] == ["In arrivo: Ava Max"]
+    assert "| Account eliminati: dati cancellati | 1 |" in lines
+    assert "| Uscite in arrivo annunciate ora | 1 |" in lines  # one person, not two
+    assert not any("utenti/ex" in line or "argomento-dell-ex" in line for line in lines)  # only the number
+
+
+async def test_without_the_night_sweep_only_the_documents_already_read_are_deleted():
+    # Every 3 hours the check reads the artists anyway: those go. Novità and settings are read
+    # (and deleted) only in the night run, to stay inside the free reads of Firestore
+    s = with_another_person()
+    _, lines = await run(s, FakeItunes(NEW_ALBUM), directory=FakeDirectory({"vincenzo": True}), sweep=False)
+    assert f"utenti/ex/artisti/{AVA}" not in s.docs
+    assert "utenti/ex/novita/1" in s.docs and "utenti/ex" in s.docs
+    assert "| Account eliminati: dati cancellati | 1 |" in lines
+
+
+async def test_an_account_with_the_email_not_confirmed_gets_nothing_but_keeps_its_data():
+    s = with_another_person()
+    ntfy, lines = await run(s, FakeItunes(NEW_ALBUM), directory=FakeDirectory({"vincenzo": True, "ex": False}))
+    assert f"utenti/ex/artisti/{AVA}" in s.docs
     assert not any(p.startswith("utenti/ex/anteprime/") for p in s.docs)
     assert [n.title for n in ntfy.sent] == ["In arrivo: Ava Max"]
-    assert "| Uscite in arrivo annunciate ora | 1 |" in lines  # one person, not two
+    assert "| Account eliminati: dati cancellati | 0 |" in lines
 
 
-async def test_without_the_allow_list_no_announcement_documents_are_created():
-    s = store()
-    del s.docs["config/ammessi"]
-    ntfy, _ = await run(s, FakeItunes(NEW_ALBUM))
-    assert ntfy.sent == [] and not any("/anteprime/" in p for p in s.docs)
+async def test_if_the_accounts_cannot_be_read_nothing_is_deleted_and_everyone_is_told():
+    s = with_another_person()
+    ntfy, lines = await run(s, FakeItunes(NEW_ALBUM), directory=FakeDirectory({}, broken=True))
+    assert f"utenti/ex/artisti/{AVA}" in s.docs
+    assert len(ntfy.sent) == 2
+    assert any("Elenco degli account di Firebase non letto" in line for line in lines)
 
 
-async def test_a_reminder_for_someone_not_admitted_is_not_counted_as_sent():
-    s = with_a_removed_person(**{"utenti/ex/anteprime/950": dict(ANNOUNCED)})
-    del s.docs["utenti/vincenzo/artisti/" + AVA]  # only the removed person is left
-    ntfy, lines = await run(s, FakeItunes(NEW_ALBUM), now=DAY)
+async def test_an_empty_list_of_accounts_deletes_nothing():
+    # Nobody at all is more likely a wrong project than everyone gone
+    s = with_another_person()
+    _, lines = await run(s, FakeItunes(NEW_ALBUM), directory=FakeDirectory({}))
+    assert "utenti/vincenzo" in s.docs and f"utenti/ex/artisti/{AVA}" in s.docs
+    assert "| Account eliminati: dati cancellati | 0 |" in lines
+    assert any("Elenco degli account di Firebase non letto" in line for line in lines)
+
+
+async def test_a_reminder_for_an_unconfirmed_account_is_not_counted_as_sent():
+    s = with_another_person(**{"utenti/ex/anteprime/950": dict(ANNOUNCED)})
+    del s.docs["utenti/vincenzo/artisti/" + AVA]  # only the other person follows the artist
+    ntfy, lines = await run(s, FakeItunes(NEW_ALBUM), now=DAY, directory=FakeDirectory({"vincenzo": True, "ex": False}))
     assert ntfy.sent == []
     assert "| Promemoria «esce oggi» | 0 |" in lines

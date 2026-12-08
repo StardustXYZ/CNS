@@ -14,11 +14,8 @@ before(async () => {
     });
 });
 after(() => env.cleanup());
-// Admitted: the administrator "vincenzo" and the e-mail of "amico"; "estraneo" is not
-const ALLOW_LIST = { admin: "vincenzo", email: ["amico@example.com"] };
 beforeEach(async () => {
     await env.clearFirestore();
-    await seed("config/ammessi", ALLOW_LIST);
 });
 
 /** A signed-in Google account: its e-mail is "<uid>@example.com" (verified, as with Google). */
@@ -42,7 +39,7 @@ test("ognuno legge e scrive i suoi artisti", async () => {
 });
 
 test("ognuno legge e scrive le sue impostazioni", async () => {
-    await assertSucceeds(setDoc(doc(as("vincenzo"), "utenti/vincenzo"), { creato: new Date() }));
+    await assertSucceeds(setDoc(doc(as("vincenzo"), "utenti/vincenzo"), { ntfy: "argomento" }));
     await assertSucceeds(getDoc(doc(as("vincenzo"), "utenti/vincenzo")));
 });
 
@@ -136,39 +133,55 @@ test("un telefono ha solo il token (non vuoto) e la data, con un nome valido", a
     await assertFails(setDoc(doc(db, "utenti/vincenzo/telefoni/abcdefgh12345678"), { token: "" }));
     await assertFails(setDoc(doc(db, "utenti/vincenzo/telefoni/abcdefgh12345678"), { token: "t", altro: 1 }));
     await assertFails(setDoc(doc(db, "utenti/vincenzo/telefoni/abcdefgh12345678"), { token: "t", aggiornato: "ieri" }));
-    await assertFails(setDoc(doc(as("estraneo"), "utenti/estraneo/telefoni/abcdefgh12345678"), { token: "t" }));
+    await assertFails(setDoc(doc(as("estraneo", "estraneo@example.com", false), "utenti/estraneo/telefoni/abcdefgh12345678"), { token: "t" }));
 });
 
-// ---- Lista degli ammessi (2d) ----
+// ---- Account aperti a tutti, con l'email verificata ----
 
-test("chi non è tra gli ammessi non entra nemmeno nella sua cartella", async () => {
-    const db = as("estraneo");
-    await assertFails(setDoc(doc(db, "utenti/estraneo/artisti/12948083"), AVA));
-    await assertFails(getDocs(collection(db, "utenti/estraneo/artisti")));
-    await assertFails(setDoc(doc(db, "utenti/estraneo"), { ntfy: "argomento" }));
+test("chiunque abbia l'email verificata usa la sua cartella, anche se è nuovo", async () => {
+    const db = as("nuovo", "Nuovo@Example.com");
+    await assertSucceeds(setDoc(doc(db, "utenti/nuovo/artisti/12948083"), AVA));
+    await assertSucceeds(getDocs(collection(db, "utenti/nuovo/artisti")));
+    await assertSucceeds(setDoc(doc(db, "utenti/nuovo"), { ntfy: "argomento" }));
+    await seed("stato/github", { ultimo_contatto: new Date() });
+    await assertSucceeds(getDoc(doc(db, "stato/github")));
+});
+
+test("un account con l'email non verificata non entra da nessuna parte", async () => {
+    const db = as("nuovo", "nuovo@example.com", false);
+    await assertFails(setDoc(doc(db, "utenti/nuovo/artisti/12948083"), AVA));
+    await assertFails(getDocs(collection(db, "utenti/nuovo/artisti")));
+    await assertFails(setDoc(doc(db, "utenti/nuovo"), { ntfy: "argomento" }));
     await seed("stato/github", { ultimo_contatto: new Date() });
     await assertFails(getDoc(doc(db, "stato/github")));
 });
 
-test("un'email ammessa entra solo se verificata, e senza badare alle maiuscole", async () => {
-    await assertSucceeds(setDoc(doc(as("amico", "Amico@Example.com"), "utenti/amico/artisti/12948083"), AVA));
-    await assertFails(setDoc(doc(as("amico", "amico@example.com", false), "utenti/amico/artisti/1"), AVA));
+test("la vecchia lista degli ammessi è chiusa a tutti", async () => {
+    await seed("config/ammessi", { admin: "vincenzo", email: ["amico@example.com"] });
+    await assertFails(getDoc(doc(as("vincenzo"), "config/ammessi")));
+    await assertFails(updateDoc(doc(as("vincenzo"), "config/ammessi"), { email: [] }));
+    await assertFails(setDoc(doc(as("nuovo"), "config/ammessi"), { admin: "nuovo" }));
 });
 
-test("solo l'amministratore legge e cambia la lista, ma non può cambiare chi è l'amministratore", async () => {
-    await assertSucceeds(getDoc(doc(as("vincenzo"), "config/ammessi")));
-    await assertSucceeds(updateDoc(doc(as("vincenzo"), "config/ammessi"), { email: ["amico@example.com", "mamma@example.com"] }));
-    await assertFails(updateDoc(doc(as("vincenzo"), "config/ammessi"), { admin: "qualcun-altro" }));
-    await assertFails(updateDoc(doc(as("vincenzo"), "config/ammessi"), { email: ["x"], altro: true }));
-    await assertFails(getDoc(doc(as("amico"), "config/ammessi")));
-    await assertFails(updateDoc(doc(as("amico"), "config/ammessi"), { email: ["amico@example.com", "intruso@example.com"] }));
-    await assertFails(deleteDoc(doc(as("vincenzo"), "config/ammessi")));
+test("le impostazioni tengono solo ntfy e la vecchia email, che si può togliere", async () => {
+    const db = as("vincenzo");
+    await seed("utenti/vincenzo", { ntfy: "argomento", email: "vincenzo@example.com" });
+    await assertSucceeds(setDoc(doc(db, "utenti/vincenzo"), { ntfy: "altro" }, { merge: true }));
+    await assertSucceeds(setDoc(doc(db, "utenti/vincenzo"), { ntfy: "altro" }));  // without the e-mail
+    await assertFails(setDoc(doc(db, "utenti/vincenzo"), { ntfy: "altro", foto: "x" }));
 });
 
-test("senza la lista degli ammessi non entra nessuno", async () => {
-    await env.withSecurityRulesDisabled((ctx) => deleteDoc(doc(ctx.firestore(), "config/ammessi")));
-    await assertFails(getDocs(collection(as("vincenzo"), "utenti/vincenzo/artisti")));
-    await assertFails(setDoc(doc(as("vincenzo"), "config/ammessi"), ALLOW_LIST)); // it is created only in the console
+test("chi elimina l'account cancella tutta la sua cartella", async () => {
+    await seed("utenti/vincenzo", { ntfy: "argomento" });
+    await seed("utenti/vincenzo/artisti/12948083", AVA);
+    await seed("utenti/vincenzo/novita/1", { titolo: "x" });
+    await seed("utenti/vincenzo/anteprime/2", { titolo: "y" });
+    await seed("utenti/vincenzo/telefoni/telefono-di-prova", { token: "t" });
+    const db = as("vincenzo");
+    for (const path of ["utenti/vincenzo/artisti/12948083", "utenti/vincenzo/novita/1",
+        "utenti/vincenzo/anteprime/2", "utenti/vincenzo/telefoni/telefono-di-prova", "utenti/vincenzo"]) {
+        await assertSucceeds(deleteDoc(doc(db, path)));
+    }
 });
 
 // ---- What an artist document may hold: only the fields the apps write, of the right kind and size ----
