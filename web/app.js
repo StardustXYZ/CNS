@@ -4,8 +4,9 @@
 // Every Google account has its own lists in Firebase (utenti/{code}/artisti); artists are
 // found on Deezer. (A module: strict mode is implied.)
 import { artistIdFromLink, fansLabel, getArtist, getDiscography, safeUrl, searchArtists } from "./deezer.js";
-import { KINDS, arrange, countKinds, dateLabel, groupReleases, releaseFromApi, spotifySearchUrl } from "./discografia.js";
-import { DEFAULT_KINDS, LISTENED, SKIPPED, mark, markUpTo, marksByKey, progress, queueOf, undoLast, unmark } from "./segnalibro.js";
+import { KINDS, arrange, countKinds, groupReleases, releaseFromApi, spotifySearchUrl } from "./discografia.js";
+import { DEFAULT_KINDS, LISTENED, NOT_MINE, SKIPPED, hiddenGroups, mark, markUpTo, marksByKey, progress, queueOf, undoLast, unmark, visibleGroups } from "./segnalibro.js";
+import { ask, bookmarkBar, cover, dayOf, esc, icon, kindTag, links, longDate, pageStatus, photo, sheet, shortDate, vinyl, yearOf } from "./ui.js";
 import { backupFileName, buildBackup, parseBackup } from "./copia.js";
 import {
     addArtist, explainError, removeArtist, removeNovita, deleteAccount, forgetEmail, restoreArtists, saveSettings, signIn, signOutUser, startFirebase,
@@ -28,7 +29,7 @@ const PAGES = [
 const LISTS = {
     controllare: { label: "Controllare", path: "/" },
     recuperando: { label: "Recuperando", path: "/recuperando" },
-    archivio: { label: "Archivio", path: "/recuperando" },
+    archivio: { label: "Archivio", path: "/" },
 };
 
 let swipeDirection = ""; // "next" | "prev": slide-in of the page drawn after a swipe
@@ -62,9 +63,15 @@ const discographyView = new Map();
 
 // ------------------------------------------------------------------ helpers
 
-const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const pad = (n) => String(n).padStart(2, "0");
-const dateTime = (d) => `${pad(d.getDate())}/${pad(d.getMonth() + 1)}/${d.getFullYear()} alle ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+const isoDay = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+/** "oggi alle 15:17", "3 feb alle 09:17". */
+const dateTime = (d) => `${isoDay(d) === todayIso() ? "oggi" : shortDate(isoDay(d))} alle ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
+const openDetails = new Set(); // what is unfolded stays so when the page is drawn again
+/** A part that unfolds: ``key`` tells it from the others. */
+const fold = (key, cls, label, body) => `<details class="${cls}" data-fold="${esc(key)}"${openDetails.has(key) ? " open" : ""}>
+    <summary>${icon("next", 16)}${esc(label)}</summary>${body}</details>`;
 const byName = (a, b) => (a.nome || "").localeCompare(b.nome || "", "it", { sensitivity: "base" });
 const savedArtist = (id) => artists.list.find((a) => a.id === String(id));
 const inList = (lista) => artists.list.filter((a) => a.lista === lista).sort(byName);
@@ -85,41 +92,27 @@ function currentView() {
     if (path.startsWith("/artista/")) {
         const id = decodeURIComponent(path.slice("/artista/".length));
         const a = savedArtist(id);
-        const tab = a?.lista === "controllare" ? "controllare" : "recuperando";
-        return { key: "artista", tab: a ? tab : "controllare", label: a?.nome || "Artista", render: () => pageArtist(id) };
+        const tab = a?.lista === "recuperando" ? "recuperando" : "controllare";
+        return { key: "artista", tab, label: a?.nome || "Artista", render: () => pageArtist(id) };
     }
     const page = PAGES.find((p) => p.path === path) || PAGES[0];
     return { ...page, tab: page.key };
 }
 
-function header(title, subtitle) {
-    return `<div class="page-header"><h1>${esc(title)}</h1>${subtitle ? `<p class="subtitle">${esc(subtitle)}</p>` : ""}</div>`;
+function header(title, subtitle, action = "") {
+    return `<div class="page-header"><h1>${esc(title)}</h1>${subtitle ? `<p>${esc(subtitle)}</p>` : ""}${action}</div>`;
 }
 
-function emptyState(icon, text, note) {
-    return `<p class="empty-state"><span class="big" aria-hidden="true">${icon}</span>${esc(text)}<span class="small">${esc(note)}</span></p>`;
-}
+/** The page in two parts: one after the other on the phone, side by side on the PC. */
+const twoColumns = (side, main, cls = "") => `<div class="two ${cls}"><div class="side">${side}</div><div class="main">${main}</div></div>`;
 
-function photo(src, cls = "artist-photo") {
-    return safeUrl(src)
-        ? `<img class="${cls}" src="${esc(src)}" alt="" loading="lazy" referrerpolicy="no-referrer">`
-        : `<span class="${cls} placeholder" aria-hidden="true">🎤</span>`;
-}
-
-/** A reminder on the list pages until the user has signed in. */
-function signInHint() {
-    if (account.state === "unavailable") return `<p class="notice">Sei senza connessione: le liste compariranno quando sarai online.</p>`;
-    if (account.state !== "ready" || account.user) return "";
-    return `<p class="notice">Per vedere e salvare le tue liste fai l'accesso con Google da <a href="#/impostazioni">Impostazioni</a>.</p>`;
-}
-
-function errorNotice() {
-    if (notAllowed()) {
-        return `<p class="notice notice-error">Firebase non fa entrare il tuo account (${esc(account.user.email || "senza email")}).
-            Esci e rientra; se succede ancora, scrivi a chi gestisce CNS.</p>`;
-    }
-    const text = actionError || (artists.state === "error" ? artists.error : "");
-    return text ? `<p class="notice notice-error">${esc(text)}</p>` : "";
+function notices() {
+    let text = infoMessage ? `<p class="notice" role="status">${esc(infoMessage)}</p>` : "";
+    const problem = notAllowed()
+        ? `Firebase non fa entrare il tuo account (${account.user.email || "senza email"}). Esci e rientra; se succede ancora, scrivi a chi gestisce CNS.`
+        : actionError;
+    if (problem) text += `<p class="notice bad" role="alert">${esc(problem)}</p>`;
+    return text;
 }
 
 /** Signed in, but Firebase refuses everything (e.g. the rules are not published yet). */
@@ -132,87 +125,115 @@ function buildLabel() {
     return `versione del ${pad(when.getDate())}/${pad(when.getMonth() + 1)}/${when.getFullYear()} ${pad(when.getHours())}:${pad(when.getMinutes())}`;
 }
 
+// ------------------------------------------------------------------ before signing in
+
+function pageWelcome() {
+    if (account.state === "loading") return pageStatus({ title: "Controllo l’accesso…", detail: "Un momento.", disc: "spin" });
+    if (account.state === "unavailable") {
+        return pageStatus({ title: "Sei senza connessione", detail: "Riapri CNS quando sei online per accedere e vedere le tue liste.", disc: "red" });
+    }
+    return `<div class="status welcome">${vinyl()}<h1>Chi ni sindimu</h1>
+        <p>Le uscite nuove degli artisti che segui e le discografie da recuperare, una uscita alla volta.</p>
+        ${account.done ? `<p class="ok" role="status">${esc(account.done)}</p>` : ""}${account.error ? `<p class="error" role="alert">${esc(account.error)}</p>` : ""}
+        <button class="btn primary add" data-action="sign-in"${account.busy ? " disabled" : ""}>${account.busy ? "Un momento…" : "Accedi con Google"}</button>
+        <p>Le tue liste restano nel tuo spazio su Firebase. <a href="privacy.html">Privacy</a></p></div>`;
+}
+
 // ------------------------------------------------------------------ list pages
 
+const marksOf = (a) => marksByKey(a.fatte || {});
+
+/** The last release of an artist of Controllare: from the Novità or the discography saved here (nothing is downloaded). */
+function latestRelease(a) {
+    const marks = marksOf(a);
+    const fresh = novita.list.filter((n) => n.artista_id === a.id)
+        .filter((n) => marks[groupReleases([{ id: n.id, title: n.titolo, type: n.tipo, date: n.data }], a.nome)[0]?.key]?.s !== NOT_MINE)
+        .sort((x, y) => (y.data || "").localeCompare(x.data || ""))[0];
+    const releases = discographies.get(a.id)?.releases || readSavedDiscography(a.id)?.releases || [];
+    const last = arrange(visibleGroups(groupReleases(releases, a.nome), marks), "", false)[0];
+    if (fresh && (!last || (fresh.data || "") >= (last.date || ""))) {
+        return { title: fresh.titolo, date: fresh.data, isNew: (fresh.notificata?.toMillis?.() || 0) > novitaSeen() };
+    }
+    return last ? { title: last.main.title, date: last.date, isNew: false } : null;
+}
+
 function artistCard(a) {
-    let detail = a.nota ? esc(a.nota) : a.fan ? esc(fansLabel(a.fan)) : "";
-    let bar = "";
-    if (a.lista === "recuperando") {
-        // The bookmark: how far along, and what comes next
-        const { queue } = artistQueue(a);
-        if (queue?.finished) detail = "Discografia finita 🎉";
-        else if (queue?.next) {
+    const name = `<span class="name">${esc(a.nome)}</span>`;
+    const card = (middle, after = "") => `<a class="artist" href="#/artista/${esc(a.id)}">${photo(a.foto, a.nome)}${middle}${after}</a>`;
+    const simple = (detail, tag = "") => card(`<span class="grow">${name}${detail ? `<span class="detail">${detail}</span>` : ""}</span>${tag}${icon("next")}`);
+    if (a.lista !== "controllare") {
+        const { queue } = a.lista === "recuperando" ? artistQueue(a) : savedQueue(a);
+        if (queue?.finished) return simple("Discografia finita");
+        if (queue?.total) {
             const p = progress(queue);
-            detail = `${p.done} di ${p.total} · prossima: ${esc(queue.next.main.title)}`;
-            bar = progressBar(p.percent);
+            if (a.lista === "archivio") return simple(`${p.done} di ${p.total} ascoltate`);
+            const { main, date } = queue.next;
+            return card(`<span class="grow">${name}</span><span class="fraction">${p.done}<span>/${p.total}</span></span>`,
+                `${bookmarkBar(p.done, p.total)}<span class="detail">Prossima: <b>${esc(main.title)}</b>${date ? ` · ${yearOf(date)}` : ""}</span>`);
         }
     }
-    return `<a class="artist-card" href="#/artista/${esc(a.id)}">
-        ${photo(a.foto)}
-        <span class="artist-info"><strong>${esc(a.nome)}</strong>${detail ? `<span class="small">${detail}</span>` : ""}${bar}</span>
-        <span class="chevron" aria-hidden="true">›</span></a>`;
+    if (a.nota) return simple(`<i>${esc(a.nota)}</i>`);
+    const last = a.lista === "controllare" ? latestRelease(a) : null;
+    if (last) return simple(`${esc(last.title)}${last.date ? ` · ${esc(shortDate(last.date))}` : ""}`, last.isNew ? `<span class="tag">Nuova</span>` : "");
+    return simple(a.fan ? esc(fansLabel(a.fan)) : "");
 }
 
-function progressBar(percent) {
-    return `<span class="progress" role="progressbar" aria-valuenow="${percent}" aria-valuemin="0" aria-valuemax="100"><span style="width:${percent}%"></span></span>`;
-}
-
-function infoNotice() {
-    return infoMessage ? `<p class="notice">${esc(infoMessage)}</p>` : "";
+/** When GitHub last looked for new releases, and whether it is late. */
+function checkStatus() {
+    if (github.state === "loading") return "Leggo l’ultimo controllo…";
+    if (github.state === "error") return `<span class="error">${esc(github.error)}</span>`;
+    const when = github.data?.ultimo_contatto?.toDate?.();
+    if (!when) return "Nessun controllo finora.";
+    const late = Date.now() - when.getTime() > STALE_CHECK_HOURS * 36e5 // three runs in a row missing
+        ? `<br><span class="warn">In ritardo: GitHub non controlla da più di ${STALE_CHECK_HOURS} ore.</span>` : "";
+    return `Ultimo controllo ${esc(dateTime(when))}.${late}`;
 }
 
 /** Controllare and Recuperando: the artists in the list, with the button to add more. */
-function listPage(lista, subtitle, icon, emptyText, emptyNote) {
-    let body = "";
-    if (account.user) {
-        body += `<p class="page-actions"><a class="btn btn-primary" href="#/cerca?lista=${lista}">+ Aggiungi artista</a></p>`;
-        const list = inList(lista);
-        if (artists.state === "loading" && !artists.list.length) body += `<p class="small">Caricamento delle liste…</p>`;
-        else if (list.length) body += `<div class="artist-list">${list.map(artistCard).join("")}</div>`;
-        else if (artists.state !== "error") body += emptyState(icon, emptyText, emptyNote);
-    } else if (account.state !== "loading") {
-        body += emptyState(icon, emptyText, emptyNote);
-    }
-    return header(LISTS[lista].label, subtitle) + signInHint() + errorNotice() + infoNotice() + body;
+function listPage(lista, subtitle, empty, extra = "", after = "") {
+    const list = inList(lista);
+    const add = `<a class="btn primary add" href="#/cerca?lista=${lista}">${icon("add")}Aggiungi un artista</a>`;
+    const side = header(LISTS[lista].label, subtitle, add.replace("add\"", "add add-top\"")) + notices() + (list.length ? extra : "");
+    let main;
+    if (artists.state === "error" && !notAllowed()) {
+        main = pageStatus({ title: "Non riesco a leggere le liste", detail: artists.error, disc: "red",
+            actions: `<button class="btn" data-action="reload">${icon("retry")}Riprova</button>` });
+    } else if (list.length) main = `<div class="artists">${list.map(artistCard).join("")}</div>`;
+    else if (artists.state === "loading") main = pageStatus({ title: "Carico le tue liste", detail: "Un momento.", disc: "spin" });
+    else main = pageStatus({ ...empty, disc: "grey", actions: `<span class="only-phone">${add}</span>` });
+    return twoColumns(side, main + after);
 }
 
 function pageControllare() {
-    return listPage("controllare", "Gli artisti con cui sei in pari: aspetti le loro uscite nuove.", "🎧",
-        "Nessun artista da controllare per ora.", "Aggiungili con il pulsante qui sopra: ti arriverà una notifica a ogni uscita nuova.");
+    const archived = inList("archivio");
+    const status = `<div class="card list-status"><span class="dot">${plural(inList("controllare").length, "artista", "artisti")}</span>
+        <span class="faint">${checkStatus()}</span></div>`;
+    return listPage("controllare", "Ti avviso quando esce qualcosa di nuovo.",
+        { title: "Nessun artista da controllare", detail: "Aggiungi chi segui: ti avviso quando pubblica qualcosa." }, status,
+        archived.length ? fold("archivio", "after-line", `Archivio (${archived.length})`,
+            `<p class="muted">Niente avvisi per questi artisti.</p><div class="artists">${archived.map(artistCard).join("")}</div>`) : "");
 }
 
 function pageRecuperando() {
-    let page = listPage("recuperando", "Le discografie da ascoltare dall'inizio, una uscita alla volta.", "📀",
-        "Nessuna discografia da recuperare per ora.", "Aggiungi gli artisti di cui vuoi ascoltare tutto, dal primo album.");
-    const archived = account.user ? inList("archivio") : [];
-    if (archived.length) {
-        page += `<details class="archive"><summary>Archivio <span class="count">${archived.length}</span></summary>
-            <div class="artist-list">${archived.map(artistCard).join("")}</div></details>`;
-    }
-    return page;
+    return listPage("recuperando", "Le discografie che stai ascoltando, dall’inizio.",
+        { title: "Niente da recuperare", detail: "Aggiungi un artista di cui vuoi ascoltare tutto, dal primo album." });
 }
 
 function pageNovita() {
-    let body = signInHint();
-    if (account.user) {
-        if (novita.state === "error") body += `<p class="notice notice-error">${esc(novita.error)}</p>`;
-        else if (novita.state === "loading" && !novita.list.length) body += `<p class="small">Caricamento…</p>`;
-        else if (!novita.list.length) {
-            body += emptyState("🔔", "Nessuna novità per ora.",
-                "Quando un artista di Controllare pubblica qualcosa, la trovi qui (e ti arriva la notifica).");
-        } else {
-            body += `<div class="release-list">${novita.list.map(novitaRow).join("")}</div>
-                <p class="page-actions"><button class="btn btn-danger" data-action="novita-clear">Svuota le Novità</button></p>`;
-        }
-        if (!TOPIC_PATTERN.test(userSettings.data.ntfy || "") && userSettings.state === "ok") {
-            body = `<p class="notice">Per ricevere le notifiche sul telefono scrivi il tuo argomento ntfy in <a href="#/impostazioni">Impostazioni</a>.</p>` + body;
-        }
-        const coming = comingSoon();
-        if (coming.length) {
-            body = `<h2>In arrivo</h2><div class="release-list">${coming.map((n) => announcementRow(n)).join("")}</div><h2>Uscite</h2>` + body;
-        }
+    const coming = comingSoon();
+    let side = header("Novità", "Le uscite nuove degli artisti in Controllare.") + notices();
+    if (!TOPIC_PATTERN.test(userSettings.data.ntfy || "") && userSettings.state === "ok") {
+        side += `<p class="muted">Per ricevere gli avvisi dal web scrivi il tuo argomento ntfy in <a href="#/impostazioni">Impostazioni</a>. Con l’app Android non serve.</p>`;
     }
-    return header("Novità", "Le uscite nuove degli artisti in Controllare, dalla più recente.") + body;
+    if (coming.length) side += `<h2 class="eyebrow aqua">In arrivo</h2>${coming.map(announcementCard).join("")}`;
+    let main;
+    if (novita.state === "error") main = pageStatus({ title: "Non riesco a leggere le Novità", detail: novita.error, disc: "red" });
+    else if (novita.list.length) {
+        main = `<div class="between"><h2 class="eyebrow">Uscite nuove</h2><button class="link" data-action="novita-clear">Svuota</button></div>
+            <div class="releases grid">${novita.list.map(novitaRow).join("")}</div>`;
+    } else if (novita.state === "loading") main = pageStatus({ title: "Carico le Novità", detail: "Un momento.", disc: "spin" });
+    else main = pageStatus({ title: "Nessuna novità per ora", detail: "Quando un artista di Controllare pubblica qualcosa, la trovi qui.", disc: "grey" });
+    return twoColumns(side, main);
 }
 
 // ------------------------------------------------------------------ In arrivo (announced releases)
@@ -227,53 +248,41 @@ function comingSoon(artistId = null) {
         .sort((a, b) => (a.data || "").localeCompare(b.data || "") || (a.titolo || "").localeCompare(b.titolo || ""));
 }
 
-function daysLeftLabel(iso) {
-    if (iso === todayIso()) return "esce oggi";
-    const days = Math.round((new Date(`${iso}T12:00:00`) - new Date(`${todayIso()}T12:00:00`)) / 864e5);
-    return days === 1 ? "esce domani" : `esce il ${dateLabel(iso)} (tra ${days} giorni)`;
+function comingLabel(iso) {
+    return iso === todayIso() ? "Esce oggi" : `Esce ${longDate(iso)}`;
 }
 
-function announcementRow(n, showArtist = true) {
-    const cover = safeUrl(n.copertina)
-        ? `<img class="cover" src="${esc(n.copertina)}" alt="" loading="lazy" referrerpolicy="no-referrer">`
-        : `<span class="cover placeholder" aria-hidden="true">📅</span>`;
-    const isToday = n.data === todayIso();
-    const artist = showArtist ? `<a href="#/artista/${esc(n.artista_id)}">${esc(n.artista)}</a> · ` : "";
-    return `<div class="release coming${isToday ? " today" : ""}">${cover}
-        <div class="release-info"><strong>${esc(n.titolo)}</strong>
-            <span class="small">${artist}${esc(KINDS[n.tipo]?.label || "Uscita")}</span>
-            <span class="when">${esc(daysLeftLabel(n.data))}</span></div>
-        <div class="release-actions">
-            ${isToday ? `<a class="btn btn-small btn-primary" href="${esc(safeUrl(n.spotify) || spotifySearchUrl(n.artista, n.titolo))}" target="_blank" rel="noopener">Spotify</a>` : ""}
-            ${safeUrl(n.link) ? `<a class="btn btn-small" href="${esc(n.link)}" target="_blank" rel="noopener">Apple Music</a>` : ""}
-        </div></div>`;
+const spotifyOf = (n) => safeUrl(n.spotify) || spotifySearchUrl(n.artista, n.titolo);
+
+function announcementCard(n) {
+    return `<div class="card coming"><div class="row">${cover(n.copertina, n.tipo, "mid")}
+        <div class="grow">${kindTag(n.tipo)}<h2>${esc(n.titolo)}</h2><a href="#/artista/${esc(n.artista_id)}">${esc(n.artista)}</a></div></div>
+        <p class="muted">${esc(comingLabel(n.data))}.${n.data === todayIso() ? "" : " Ti avviso quel giorno."}</p>
+        ${links(["Spotify", spotifyOf(n)], ["Apple Music", n.link])}</div>`;
 }
 
 function comingSection(a) {
-    const coming = comingSoon(a.id);
-    if (!coming.length) return "";
-    return `<h2>In arrivo</h2><div class="release-list">${coming.map((n) => announcementRow(n, false)).join("")}</div>`;
+    return comingSoon(a.id).map((n) => `<div class="card row">${cover(n.copertina, n.tipo)}
+        <div class="grow"><span class="tag aqua">In arrivo</span><p class="title"><b>${esc(n.titolo)}</b></p>
+        <p class="muted">${esc(KINDS[n.tipo]?.label || "Uscita")} · ${esc(comingLabel(n.data).toLowerCase())}</p></div></div>`).join("");
 }
 
 function novitaRow(n) {
-    const cover = safeUrl(n.copertina)
-        ? `<img class="cover" src="${esc(n.copertina)}" alt="" loading="lazy" referrerpolicy="no-referrer">`
-        : `<span class="cover placeholder" aria-hidden="true">💿</span>`;
     const when = n.notificata?.toDate?.();
-    return `<div class="release">${cover}
-        <div class="release-info"><strong>${esc(n.titolo)}</strong>
-            <span class="small"><a href="#/artista/${esc(n.artista_id)}">${esc(n.artista)}</a> · ${esc(KINDS[n.tipo]?.label || "Uscita")} · ${esc(dateLabel(n.data))}</span>
-            ${when ? `<span class="small">notificata il ${esc(dateTime(when))}</span>` : ""}</div>
-        <div class="release-actions">
-            <a class="btn btn-small btn-primary" href="${esc(safeUrl(n.spotify) || spotifySearchUrl(n.artista, n.titolo))}" target="_blank" rel="noopener">Spotify</a>
-            ${safeUrl(n.link) ? `<a class="btn btn-small" href="${esc(n.link)}" target="_blank" rel="noopener">Deezer</a>` : ""}
-        </div></div>`;
+    return `<div class="novita">${cover(n.copertina, n.tipo, "mid")}
+        <div class="grow"><p class="meta">${kindTag(n.tipo)}${esc(shortDate(n.data))}</p><p class="title">${esc(n.titolo)}</p>
+            <a href="#/artista/${esc(n.artista_id)}">${esc(n.artista)}</a>
+            ${when ? `<p class="faint">notificata ${isoDay(when) === todayIso() ? "" : "il "}${esc(dateTime(when))}</p>` : ""}
+            ${links(["Spotify", spotifyOf(n)], ["Deezer", n.link])}</div></div>`;
 }
 
 /** How many Novità arrived since the page was last opened on this phone. */
+function novitaSeen() {
+    try { return Number(localStorage.getItem(NOVITA_SEEN_KEY)) || 0; } catch { return 0; /* private mode */ }
+}
+
 function unseenNovita() {
-    let seen = 0;
-    try { seen = Number(localStorage.getItem(NOVITA_SEEN_KEY)) || 0; } catch { /* private mode */ }
+    const seen = novitaSeen();
     return novita.list.filter((n) => (n.notificata?.toMillis?.() || 0) > seen).length;
 }
 
@@ -284,32 +293,29 @@ function markNovitaSeen() {
 // ------------------------------------------------------------------ search
 
 function pageSearch(lista) {
-    if (!account.user) return header("Aggiungi un artista") + signInHint();
-    return header(`Aggiungi a ${LISTS[lista].label}`, "Cerca per nome, oppure incolla il link di un artista di Deezer.")
-        + `<input type="search" id="search" value="${esc(search.query)}" placeholder="Nome dell'artista o link di Deezer"
-            aria-label="Cerca un artista" autocomplete="off" enterkeyhint="search">`
-        + errorNotice()
-        + `<div id="results">${searchResults(lista)}</div>`
-        + `<p class="page-actions"><a class="btn" href="#${LISTS[lista].path}">Fatto</a></p>`;
+    return `<div class="narrow stack"><div class="only-pc">${header(`Aggiungi a ${LISTS[lista].label}`)}</div>
+        <label class="search">${icon("search", 20)}<input type="search" id="search" value="${esc(search.query)}" placeholder="Nome o link di Deezer"
+            aria-label="Cerca un artista su Deezer" autocomplete="off" enterkeyhint="search"></label>
+        <p class="faint">Scrivi un nome, oppure incolla il link di un artista Deezer.</p>${notices()}
+        <div id="results" aria-live="polite">${searchResults(lista)}</div></div>`;
 }
 
 function searchResults(lista) {
-    if (search.state === "idle") return `<p class="small search-hint">Ad esempio: Ava Max, Arctic Monkeys, K/DA.</p>`;
-    if (search.state === "loading") return `<p class="small search-hint">Cerco su Deezer…</p>`;
+    if (search.state === "idle") return "";
+    if (search.state === "loading") return `<p class="muted">Cerco su Deezer…</p>`;
     if (search.state === "error") return `<p class="error">${esc(search.error)}</p>`;
-    if (!search.results.length) return `<p class="small search-hint">Nessun artista trovato.</p>`;
-    return `<div class="artist-list">${search.results.map((a) => {
+    if (!search.results.length) return `<p class="muted">Nessun artista trovato.</p>`;
+    return search.results.map((a) => {
         const saved = savedArtist(a.id);
-        let action;
-        if (saved?.lista === lista) action = `<span class="badge">Già in lista ✓</span>`;
-        else if (saved) action = `<button class="btn" data-action="add" data-id="${esc(a.id)}" data-lista="${lista}">Sposta qui</button>`;
-        else action = `<button class="btn btn-primary" data-action="add" data-id="${esc(a.id)}" data-lista="${lista}">Aggiungi</button>`;
-        const where = saved && saved.lista !== lista ? ` · in ${LISTS[saved.lista]?.label || saved.lista}` : "";
-        return `<div class="artist-card">${photo(a.picture)}
-            <span class="artist-info"><strong>${esc(a.name)}</strong>
-            <span class="small">${esc(fansLabel(a.fans))} · ${a.albums} uscite${esc(where)}</span></span>
-            ${action}</div>`;
-    }).join("")}</div>`;
+        const data = `data-action="add" data-id="${esc(a.id)}" data-lista="${lista}"`;
+        let action = `<button class="btn small primary" ${data}>${icon("add")}Aggiungi</button>`;
+        if (saved?.lista === lista) action = `<span class="ok row"><b>${icon("check", 16)} In lista</b></span>`;
+        else if (saved) action = `<button class="btn small" ${data}>Sposta qui</button>`;
+        return `<div class="artist-result row" style="padding:10px 0">${photo(a.picture, a.name)}
+            <span class="grow"><b>${esc(a.name)}</b><br><span class="faint">${saved
+                ? `Già in ${esc(LISTS[saved.lista]?.label || saved.lista)}`
+                : `${esc(fansLabel(a.fans))} · ${plural(a.albums, "uscita", "uscite")}`}</span></span>${action}</div>`;
+    }).join("");
 }
 
 function scheduleSearch() {
@@ -345,32 +351,23 @@ async function runSearch(query) {
 function pageArtist(id) {
     const a = savedArtist(id);
     if (!a) {
-        if (artists.state === "loading" || account.state === "loading") return `<p class="empty-state">Caricamento…</p>`;
-        return header("Artista non trovato", "Non è tra le tue liste.") + signInHint()
-            + `<p class="page-actions"><a class="btn" href="#/">Torna a Controllare</a></p>`;
+        if (artists.state === "loading") return pageStatus({ title: "Carico l’artista", detail: "Un momento.", disc: "spin" });
+        return pageStatus({ title: "Artista non trovato", detail: "Non è nelle tue liste.", disc: "grey",
+            actions: `<a class="btn" href="#/">Torna a Controllare</a>` });
     }
     const choices = Object.entries(LISTS).map(([key, { label }]) =>
-        `<button class="btn segment${a.lista === key ? " active" : ""}" data-action="move" data-id="${esc(a.id)}" data-lista="${key}"
-            ${a.lista === key ? 'aria-pressed="true"' : 'aria-pressed="false"'}>${label}</button>`).join("");
-    // On the phone one column; on the PC the artist on the left and the discography on the right
-    return `<div class="artist-layout"><div class="artist-side">
-        <div class="artist-hero">${photo(a.foto, "artist-photo big")}
-            <div><h1>${esc(a.nome)}</h1>${a.fan ? `<p class="subtitle">${esc(fansLabel(a.fan))}</p>` : ""}
-            ${safeUrl(a.link) ? `<p class="card-action"><a class="btn" href="${esc(a.link)}" target="_blank" rel="noopener">Apri su Deezer</a></p>` : ""}</div>
-        </div>
-        ${errorNotice()}${infoNotice()}
-        ${a.lista === "recuperando" ? bookmarkSection(a) : ""}
-        ${comingSection(a)}
-        ${a.lista === "controllare" ? alertsSection(a) : ""}
-        <h2>Lista</h2>
-        <div class="segmented" role="group" aria-label="Lista">${choices}</div>
-        <h2>Nota</h2>
-        <textarea id="nota" data-id="${esc(a.id)}" maxlength="500" rows="3" placeholder="Ad esempio: aspetto il nuovo album">${esc(a.nota || "")}</textarea>
-        <p class="small">La nota si salva da sola quando esci dalla casella.</p>
-        </div><div class="artist-main">
-        ${discographySection(a)}
-        </div></div>
-        <p class="page-actions"><button class="btn btn-danger" data-action="remove" data-id="${esc(a.id)}">Togli dalle liste</button></p>`;
+        `<button data-action="move" data-id="${esc(a.id)}" data-lista="${key}" aria-pressed="${a.lista === key}">${label}</button>`).join("");
+    const side = `<div class="hero">${photo(a.foto, a.nome, "big")}
+            <div><h1>${esc(a.nome)}</h1>${a.fan ? `<p class="muted">${Number(a.fan).toLocaleString("it-IT")} fan</p>` : ""}
+            ${links(["Spotify", `https://open.spotify.com/search/${encodeURIComponent(a.nome)}/artists`], ["Deezer", a.link])}</div></div>
+        ${notices()}${comingSection(a)}
+        ${a.lista === "recuperando" ? bookmarkSection(a) : ""}${a.lista === "controllare" ? alertsSection(a) : ""}
+        <div class="section"><h2 class="eyebrow">Lista</h2><div class="segments" role="group" aria-label="Lista">${choices}</div></div>`;
+    // The note and "Togli" come after the discography on the phone, under the list on the PC
+    const last = (cls, idNota) => `<div class="stack ${cls}"><div class="section"><h2 class="eyebrow">Nota</h2>
+        <textarea id="${idNota}" data-nota data-id="${esc(a.id)}" maxlength="500" rows="2" aria-label="Nota" placeholder="Ad esempio: aspetto il nuovo album">${esc(a.nota || "")}</textarea></div>
+        <button class="btn outline" data-action="remove" data-id="${esc(a.id)}">${icon("remove")}Togli dalle liste</button></div>`;
+    return twoColumns(side + last("only-pc", "nota-pc"), discographySection(a) + last("only-phone", "nota"), "wide-side");
 }
 
 // ------------------------------------------------------------------ discography
@@ -427,64 +424,80 @@ function viewOf(a) {
 
 function discographySection(a) {
     const entry = ensureDiscography(a.id);
+    const id = esc(a.id);
     let body;
     if (entry.state === "loading" || entry.state === "idle") {
-        body = `<p class="small">Carico la discografia da Deezer…</p>`;
+        body = pageStatus({ title: "Carico la discografia", detail: "La chiedo a Deezer.", disc: "spin" });
     } else if (entry.state === "error") {
-        body = `<p class="error">Discografia non caricata: ${esc(entry.error)}.</p>
-            <p class="card-action"><button class="btn" data-action="disco-reload" data-id="${esc(a.id)}">Riprova</button></p>`;
+        body = `<div class="card" style="border-color:#5a2a26"><p class="row"><span class="error">${icon("warning", 20)}</span><b>Discografia non caricata</b></p>
+            <p class="muted">Deezer non risponde. Riprova tra qualche minuto.</p>
+            <button class="btn small" data-action="disco-reload" data-id="${id}">${icon("retry")}Riprova</button></div>`;
     } else {
-        const groups = groupReleases(entry.releases, a.nome);
+        const all = groupReleases(entry.releases, a.nome);
+        const groups = visibleGroups(all, a.fatte);
+        const hidden = hiddenGroups(all, a.fatte);
         const counts = countKinds(groups);
         const view = viewOf(a);
         const kind = counts[view.kind] ? view.kind : "";
-        const chip = (key, label, n) => `<button class="chip${kind === key ? " active" : ""}" data-action="disco-kind" data-id="${esc(a.id)}" data-kind="${key}"
-            aria-pressed="${kind === key}">${esc(label)} <span class="count">${n}</span></button>`;
+        const chip = (key, label, n) => `<button class="pill${key ? ` kind-${key}` : ""}" data-action="disco-kind" data-id="${id}" data-kind="${key}"
+            aria-pressed="${kind === key}">${kind === key ? icon("check", 14) : ""}${esc(label)} ${n}</button>`;
         const chips = [chip("", "Tutte", groups.length),
             ...Object.entries(KINDS).filter(([key]) => counts[key]).map(([key, k]) => chip(key, k.plural, counts[key]))].join("");
-        const queue = a.lista === "recuperando" ? queueOf(groups, a.fatte || {}, kindsOf(a)) : null;
+        const order = (oldest, label) => `<button data-action="disco-order" data-id="${id}" data-oldest="${oldest}" aria-pressed="${view.oldestFirst === oldest}">${label}</button>`;
+        const orders = [order(true, "Dalla più vecchia"), order(false, "Dalla più recente")];
+        const queue = a.lista === "recuperando" ? queueOf(all, a.fatte || {}, kindsOf(a)) : null;
         const rows = arrange(groups, kind, view.oldestFirst).map((g) => releaseRow(a, g, queue)).join("");
-        const saved = entry.savedAt ? new Date(entry.savedAt) : null;
-        const offline = entry.error ? ` · <span class="warn">Deezer non risponde: è la copia salvata</span>` : "";
-        body = `<div class="chips" role="group" aria-label="Tipo di uscita">${chips}</div>
-            <p class="disco-tools">
-                <button class="btn btn-small" data-action="disco-order" data-id="${esc(a.id)}">${view.oldestFirst ? "↑ Dalla più vecchia" : "↓ Dalla più recente"}</button>
-                <span class="small">${saved ? `aggiornata il ${esc(dateTime(saved))}` : ""}${offline}</span>
-            </p>
-            ${rows ? `<div class="release-list">${rows}</div>` : `<p class="small">Nessuna uscita su Deezer.</p>`}`;
+        const saved = entry.savedAt ? `Aggiornata ${isoDay(new Date(entry.savedAt)) === todayIso() ? "" : "il "}${esc(dateTime(new Date(entry.savedAt)))}` : "";
+        body = `<div class="disco-tools stack"><div class="pills" role="group" aria-label="Tipo di uscita">${chips}</div>
+            <div class="segments" role="group" aria-label="Ordine">${(a.lista === "recuperando" ? orders : orders.reverse()).join("")}</div></div>
+            <p class="faint">${saved}${entry.error ? ` · <span class="warn">Deezer non risponde: è la copia salvata</span>` : ""}</p>
+            ${rows ? `<div class="releases">${rows}</div>` : `<p class="muted">Nessuna uscita su Deezer.</p>`}
+            ${hidden.length ? fold(`nascoste-${a.id}`, "after-line", `Nascoste perché non sue: ${hidden.length}`, `<ul class="hidden-list">${hidden.map((g) =>
+                `<li><span>${esc(g.main.title)}<small>${esc(shortDate(g.date))}</small></span>
+                <button class="btn small" data-action="bm-unmark" data-id="${id}" data-key="${esc(g.key)}" aria-label="Rimetti ${esc(g.main.title)}">Rimetti</button></li>`).join("")}</ul>`) : ""}`;
     }
     return `<h2>Discografia</h2>${body}`;
 }
 
-/** In Recuperando, each release of the queue says whether it was listened to, with the button to change it. */
-function bookmarkMark(a, g, queue) {
-    if (!queue || !queue.all.includes(g)) return "";
-    const done = marksByKey(a.fatte || {})[g.key];
-    const id = esc(a.id), key = esc(g.key);
-    if (done) {
-        const label = done.s === SKIPPED ? "Saltato" : "✓ Ascoltato";
-        return `<span class="mark-row"><span class="badge${done.s === SKIPPED ? " skipped" : ""}">${label}</span>
-            <button class="link-button" data-action="bm-unmark" data-id="${id}" data-key="${key}">annulla</button></span>`;
-    }
-    return `<span class="mark-row"><button class="link-button" data-action="bm-upto" data-id="${id}" data-key="${key}">Arrivato qui</button></span>`;
-}
-
 function releaseRow(a, g, queue = null) {
     const r = g.main;
-    const cover = safeUrl(r.cover)
-        ? `<img class="cover" src="${esc(r.cover)}" alt="" loading="lazy" referrerpolicy="no-referrer">`
-        : `<span class="cover placeholder" aria-hidden="true">💿</span>`;
+    const state = queue?.all.includes(g) ? marksOf(a)[g.key]?.s || "" : null; // null: not in the queue
+    const data = `data-id="${esc(a.id)}" data-key="${esc(g.key)}"`;
+    const done = state === SKIPPED ? ["skipped", "skip", "Saltato"] : state ? ["listened", "check", "Ascoltato"] : null;
     const versions = g.versions.length
-        ? `<details class="versions"><summary>+${g.versions.length} ${g.versions.length === 1 ? "versione" : "versioni"}</summary><ul>${g.versions.map((v) =>
-            `<li>${safeUrl(v.link) ? `<a href="${esc(v.link)}" target="_blank" rel="noopener">${esc(v.title)}</a>` : esc(v.title)} <span class="small">· ${esc(dateLabel(v.date))}</span></li>`).join("")}</ul></details>`
+        ? fold(`versioni-${a.id}-${g.key}`, "versions", `+${plural(g.versions.length, "versione", "versioni")}`, `<ul>${g.versions.map((v) =>
+            `<li><span>${esc(v.title)}<small>${esc(shortDate(v.date))}</small></span>${safeUrl(v.link)
+                ? `<a href="${esc(v.link)}" target="_blank" rel="noopener" aria-label="Apri ${esc(v.title)} su Deezer">${icon("external")}</a>` : ""}</li>`).join("")}</ul>`)
         : "";
-    return `<div class="release">${cover}
-        <div class="release-info"><strong>${esc(r.title)}</strong>
-            <span class="small">${esc(KINDS[g.kind].label)} · ${esc(dateLabel(g.date))}${r.explicit ? " · 🅴" : ""}</span>${versions}${bookmarkMark(a, g, queue)}</div>
-        <div class="release-actions">
-            <a class="btn btn-small btn-primary" href="${esc(spotifySearchUrl(a.nome, r.title))}" target="_blank" rel="noopener">Spotify</a>
-            ${safeUrl(r.link) ? `<a class="btn btn-small" href="${esc(r.link)}" target="_blank" rel="noopener">Deezer</a>` : ""}
-        </div></div>`;
+    return `<div class="release${done ? ` ${done[0]}` : ""}${queue?.next === g ? " next" : ""}">${cover(r.cover, g.kind)}
+        <div class="grow"><p class="title">${esc(r.title)}</p>
+            <p class="meta">${kindTag(g.kind)}${esc(a.lista === "recuperando" ? yearOf(g.date) : shortDate(g.date))}${r.explicit ? " · E" : ""}</p></div>
+        ${done ? `<span class="state" role="img" aria-label="${done[2]}">${icon(done[1])}</span>` : ""}
+        ${state === "" ? `<button class="btn small quiet only-pc" data-action="bm-upto" ${data}>Arrivato qui</button>` : ""}
+        <button class="btn small dots" data-action="release-menu" ${data} aria-haspopup="dialog" aria-label="Opzioni di ${esc(r.title)}">${icon("more", 20)}</button>${versions}</div>`;
+}
+
+const releaseOf = (a, key) => groupReleases(ensureDiscography(a.id).releases, a.nome).find((g) => g.key === key);
+
+/** The menu "⋯" of a release: the same choices as the Android app. */
+function releaseMenu(button) {
+    const a = savedArtist(button.dataset.id);
+    const g = a && releaseOf(a, button.dataset.key);
+    if (!g) return;
+    const { queue } = a.lista === "recuperando" ? artistQueue(a) : { queue: null };
+    const state = queue?.all.some((x) => x.key === g.key) ? marksOf(a)[g.key]?.s || "" : null;
+    const data = `data-id="${esc(a.id)}" data-key="${esc(g.key)}"`;
+    const option = (action, glyph, label, note = "", cls = "") =>
+        `<button class="${cls}" data-action="${action}" ${data}>${icon(glyph, 20)}<span>${label}${note ? `<small>${note}</small>` : ""}</span></button>`;
+    const open = (label, url, cls) => (safeUrl(url)
+        ? `<a class="${cls}" href="${esc(url)}" target="_blank" rel="noopener">${icon("external", 20)}<span>${label}</span></a>` : "");
+    let first = "";
+    if (state === "") first = option("bm-listened", "check", "Ascoltato", "Segna solo questa") + option("bm-upto", "upto", "Arrivato qui", "Segna tutto fino a questa");
+    else if (state) first = option("bm-unmark", "undo", state === SKIPPED ? "Annulla salto" : "Annulla ascolto");
+    sheet(`<div class="row">${cover(g.main.cover, g.kind, "mid")}<div class="grow"><h2 id="dialog-title">${esc(g.main.title)}</h2>
+        <p class="meta">${kindTag(g.kind)}${esc(shortDate(g.date))}</p></div></div>`,
+    first + open("Apri su Spotify", spotifySearchUrl(a.nome, g.main.title), first ? "line" : "") + open("Apri su Deezer", g.main.link, "")
+        + option("bm-notmine", "hidden", "Non è suo", "L’ha fatta un omonimo: la nascondo", "red line"));
 }
 
 function discographyAction(button) {
@@ -492,7 +505,7 @@ function discographyAction(button) {
     if (!a) return;
     const view = { ...viewOf(a) };
     if (button.dataset.action === "disco-kind") view.kind = button.dataset.kind;
-    if (button.dataset.action === "disco-order") view.oldestFirst = !view.oldestFirst;
+    if (button.dataset.action === "disco-order") view.oldestFirst = button.dataset.oldest === "true";
     if (button.dataset.action === "disco-reload") {
         ensureDiscography(a.id, true);
     }
@@ -512,63 +525,49 @@ function artistQueue(a) {
     return { entry, queue: queueOf(groupReleases(entry.releases, a.nome), a.fatte || {}, kindsOf(a)) };
 }
 
+/** The same queue from the copy saved here, without asking Deezer (Archivio). */
+function savedQueue(a) {
+    const releases = discographies.get(a.id)?.releases || readSavedDiscography(a.id)?.releases;
+    return { queue: releases?.length ? queueOf(groupReleases(releases, a.nome), a.fatte || {}, kindsOf(a)) : null };
+}
+
+/** The pills of the kinds, for what to catch up and for the alerts. */
+const kindPills = (a, action, chosen) => Object.entries(KINDS).map(([key, k]) =>
+    `<button class="pill kind-${key}" data-action="${action}" data-id="${esc(a.id)}" data-kind="${key}" aria-pressed="${chosen.includes(key)}">
+        ${chosen.includes(key) ? icon("check", 14) : ""}${esc(k.label)}</button>`).join("");
+
 function bookmarkSection(a) {
     const { entry, queue } = artistQueue(a);
     const id = esc(a.id);
+    const undo = Object.values(marksOf(a)).some((m) => m?.s !== NOT_MINE)
+        ? `<button class="btn small plain" data-action="bm-undo" data-id="${id}">${icon("undo")}Annulla l’ultimo</button>` : "";
+    const p = queue ? progress(queue) : { done: 0, total: 0 };
+    const head = `<div class="between"><h2 class="eyebrow green">Segnalibro</h2>${p.total ? `<span class="fraction big">${p.done}<span>/${p.total}</span></span>` : ""}</div>
+        ${p.total ? bookmarkBar(p.done, p.total) : ""}`;
     let body;
     if (!queue) {
-        body = entry.state === "error"
-            ? `<p class="error">Discografia non caricata: il segnalibro tornerà quando Deezer risponde.</p>`
-            : `<p class="small">Carico la discografia da Deezer…</p>`;
+        body = `<p class="muted">${entry.state === "error" ? "Il segnalibro torna appena Deezer risponde. Quello che hai segnato è salvato." : "Carico la discografia da Deezer…"}</p>`;
     } else if (!queue.total) {
-        body = `<p class="small">Nessuna uscita da recuperare con i tipi scelti qui sotto.</p>`;
+        body = `<p class="muted">Nessuna uscita da recuperare con i tipi scelti qui sotto.</p>${undo}`;
     } else if (queue.finished) {
-        const undo = `<button class="link-button" data-action="bm-undo" data-id="${id}">↶ Annulla l'ultimo</button>`;
         body = a.fine_tenuta
-            ? `<div class="card bookmark"><p><strong>Discografia finita 🎉</strong></p>
-                <p class="small">Resta in Recuperando: le uscite nuove compariranno qui, in fondo alla coda.</p>${undo}</div>`
-            : `<div class="card bookmark"><p><strong>Hai finito la discografia di ${esc(a.nome)} 🎉</strong></p>
-                <p class="small">Cosa ne facciamo?</p>
-                <p class="card-action button-row">
-                    <button class="btn btn-primary" data-action="bm-end" data-id="${id}" data-choice="controllare">Sposta in Controllare</button>
-                    <button class="btn" data-action="bm-end" data-id="${id}" data-choice="tieni">Tieni qui</button>
-                    <button class="btn" data-action="bm-end" data-id="${id}" data-choice="archivio">Archivia</button>
-                </p>${undo}</div>`;
+            ? `<h2>Discografia finita</h2><p class="muted">Resta in Recuperando: le uscite nuove compariranno qui.</p>${undo}`
+            : `<h2>Discografia finita</h2><p class="muted">Hai ascoltato tutte e ${p.total} le uscite scelte. Cosa ne facciamo?</p>
+                <button class="btn primary" data-action="bm-end" data-id="${id}" data-choice="controllare">Sposta in Controllare</button>
+                <div class="pair"><button class="btn" data-action="bm-end" data-id="${id}" data-choice="tieni">Tieni qui</button>
+                <button class="btn" data-action="bm-end" data-id="${id}" data-choice="archivio">Archivia</button></div>${undo}`;
     } else {
         const g = queue.next;
-        const r = g.main;
-        const p = progress(queue);
-        const cover = safeUrl(r.cover)
-            ? `<img class="cover" src="${esc(r.cover)}" alt="" loading="lazy" referrerpolicy="no-referrer">`
-            : `<span class="cover placeholder" aria-hidden="true">💿</span>`;
-        body = `<div class="card bookmark">
-            <p class="small">Prossima da ascoltare</p>
-            <div class="release next">${cover}
-                <div class="release-info"><strong>${esc(r.title)}</strong>
-                    <span class="small">${esc(KINDS[g.kind].label)} · ${esc(dateLabel(g.date))}</span></div>
-                <div class="release-actions">
-                    <a class="btn btn-small btn-primary" href="${esc(spotifySearchUrl(a.nome, r.title))}" target="_blank" rel="noopener">Spotify</a>
-                    ${safeUrl(r.link) ? `<a class="btn btn-small" href="${esc(r.link)}" target="_blank" rel="noopener">Deezer</a>` : ""}
-                </div></div>
-            <p class="card-action button-row">
-                <button class="btn btn-primary" data-action="bm-listened" data-id="${id}" data-key="${esc(g.key)}">✓ Ascoltato</button>
-                <button class="btn" data-action="bm-skip" data-id="${id}" data-key="${esc(g.key)}">Salta</button>
-                ${Object.keys(a.fatte || {}).length ? `<button class="btn" data-action="bm-undo" data-id="${id}">↶ Annulla l'ultimo</button>` : ""}
-            </p>
-            ${progressBar(p.percent)}
-            <p class="small">${p.done} di ${p.total} (${p.percent}%) · ascoltate ${queue.listened}, saltate ${queue.skipped}</p>
-        </div>`;
+        const data = `data-id="${id}" data-key="${esc(g.key)}"`;
+        body = `<div class="next-release">${cover(g.main.cover, g.kind, "big")}<div class="grow"><p class="faint">Prossima da ascoltare</p>
+                <h2>${esc(g.main.title)}</h2><p class="meta">${kindTag(g.kind)}${esc(yearOf(g.date))}</p></div></div>
+            <div class="pair"><button class="btn primary" data-action="bm-listened" ${data}>${icon("check")}Ascoltato</button>
+                <button class="btn" data-action="bm-skip" ${data}>${icon("skip")}Salta</button></div>${undo}`;
     }
-    const kinds = kindsOf(a);
-    const kindChips = Object.entries(KINDS).map(([key, k]) =>
-        `<button class="chip${kinds.includes(key) ? " active" : ""}" data-action="bm-kind" data-id="${id}" data-kind="${key}" aria-pressed="${kinds.includes(key)}">${esc(k.plural)}</button>`).join("");
-    return `<h2>Segnalibro</h2>${body}
-        <details class="bookmark-settings"><summary>Cosa recuperare e cosa fare alla fine</summary>
-            <div class="chips" role="group" aria-label="Tipi da recuperare">${kindChips}</div>
-            <label class="check"><input type="checkbox" data-action="bm-auto" data-id="${id}"${a.auto_sposta ? " checked" : ""}>
-                Quando finisco, sposta in automatico in Controllare</label>
-            <p class="small">Per partire da dove sei arrivato, tocca «Arrivato qui» su un'uscita della discografia qui sotto.</p>
-        </details>`;
+    return `<div class="card">${head}${body}</div>
+        <div class="card"><h3>Cosa recuperare</h3><div class="pills" role="group" aria-label="Tipi da recuperare">${kindPills(a, "bm-kind", kindsOf(a))}</div>
+            <label class="switch"><span>Quando finisco, sposta in Controllare</span>
+                <input type="checkbox" role="switch" data-action="bm-auto" data-id="${id}"${a.auto_sposta ? " checked" : ""}></label></div>`;
 }
 
 /** Ascoltato, Salta, Annulla, Arrivato qui, tipi, fine della discografia: saved in the artist's document. */
@@ -579,11 +578,19 @@ async function bookmarkAction(target) {
     const { action, key, kind, choice } = target.dataset;
     actionError = "";
     infoMessage = "";
-    const fatte = marksByKey(a.fatte || {});
+    if (action === "bm-notmine") {
+        const title = releaseOf(a, key)?.main.title;
+        if (!title || !(await ask({ title: `Nascondere «${title}»?`, confirm: "Nascondi",
+            text: "È di un omonimo: non comparirà più nella discografia né nel segnalibro. Puoi rimetterla da «Nascoste perché non sue», in fondo alla discografia." }))) return;
+    }
+    const current = savedArtist(a.id); // the window may have stayed open for a while
+    if (!current || account.user?.uid !== uid) return;
+    const fatte = marksByKey(current.fatte || {});
     const fields = {};
     if (action === "bm-listened") fields.fatte = mark(fatte, key, LISTENED);
     else if (action === "bm-skip") fields.fatte = mark(fatte, key, SKIPPED);
     else if (action === "bm-undo") fields.fatte = undoLast(fatte).fatte;
+    else if (action === "bm-notmine") fields.fatte = mark(fatte, key, NOT_MINE);
     else if (action === "bm-unmark") fields.fatte = unmark(fatte, key);
     else if (action === "bm-upto") {
         const { queue } = artistQueue(a);
@@ -605,7 +612,7 @@ async function bookmarkAction(target) {
     }
     if (!Object.keys(fields).length) return;
     // Just finished: with "sposta in automatico" the artist goes to Controllare at once
-    if (fields.fatte && a.auto_sposta) {
+    if (fields.fatte && a.auto_sposta && a.lista === "recuperando") {
         const { queue } = artistQueue({ ...a, fatte: fields.fatte });
         if (queue?.finished) {
             fields.lista = "controllare";
@@ -613,7 +620,7 @@ async function bookmarkAction(target) {
         }
     }
     try {
-        await updateArtist(uid, a.id, fields, a);
+        await updateArtist(uid, a.id, fields, current);
     } catch (err) {
         actionError = explainError(err);
         infoMessage = "";
@@ -627,12 +634,8 @@ async function bookmarkAction(target) {
 const alertKindsOf = (a) => (Array.isArray(a.tipi_avviso) && a.tipi_avviso.length ? a.tipi_avviso : Object.keys(KINDS));
 
 function alertsSection(a) {
-    const kinds = alertKindsOf(a);
-    const chips = Object.entries(KINDS).map(([key, k]) =>
-        `<button class="chip${kinds.includes(key) ? " active" : ""}" data-action="alert-kind" data-id="${esc(a.id)}" data-kind="${key}" aria-pressed="${kinds.includes(key)}">${esc(k.plural)}</button>`).join("");
-    return `<h2>Avvisi</h2>
-        <div class="chips" role="group" aria-label="Tipi di uscita da segnalare">${chips}</div>
-        <p class="small">Ti arriva una notifica quando ${esc(a.nome)} pubblica un'uscita di questi tipi.</p>`;
+    return `<div class="card"><h3>Avvisi</h3><p class="muted">Ti arriva una notifica quando ${esc(a.nome)} pubblica un’uscita di questi tipi.</p>
+        <div class="pills" role="group" aria-label="Tipi di uscita da segnalare">${kindPills(a, "alert-kind", alertKindsOf(a))}</div></div>`;
 }
 
 async function alertAction(button) {
@@ -655,20 +658,17 @@ async function alertAction(button) {
 // ------------------------------------------------------------------ notifications (Impostazioni)
 
 function ntfyCard() {
-    if (!account.user) return "";
     const saved = userSettings.data.ntfy || "";
     const topic = ntfyDraft ?? saved;
-    const status = ntfyTest.state === "sending" ? `<p class="small">Invio…</p>`
-        : ntfyTest.state === "ok" ? `<p class="badge">${esc(ntfyTest.message)}</p>`
-        : ntfyTest.state === "error" ? `<p class="error">${esc(ntfyTest.message)}</p>` : "";
+    const status = { sending: `<p class="muted">Invio…</p>`, ok: `<p class="ok" role="status">${esc(ntfyTest.message)}</p>`,
+        error: `<p class="error" role="alert">${esc(ntfyTest.message)}</p>` }[ntfyTest.state] || "";
     return `<div class="card">
-        <label for="ntfy-topic"><strong>Argomento ntfy</strong></label>
-        <p class="small">Il nome dell'argomento a cui è iscritta l'app ntfy sul tuo telefono (solo il nome, senza https://ntfy.sh/). Chi lo conosce può leggere le tue notifiche: tienilo lungo e casuale.</p>
-        <input type="text" id="ntfy-topic" value="${esc(topic)}" placeholder="ad esempio cns-x7Kp2…" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="64">
-        <p class="card-action button-row">
-            <button class="btn btn-primary" data-action="ntfy-save">Salva</button>
-            <button class="btn" data-action="ntfy-test"${TOPIC_PATTERN.test(saved) && topic === saved ? "" : " disabled"}>Manda una prova</button>
-        </p>${status}</div>`;
+        <p>Dal web arrivano con l’app ntfy. Scegli un argomento difficile da indovinare e usa lo stesso nell’app ntfy.</p>
+        <div class="section"><label class="muted" for="ntfy-topic">Argomento ntfy</label>
+        <input type="text" id="ntfy-topic" value="${esc(topic)}" placeholder="ad esempio cns-x7Kp2…" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="64"></div>
+        <div class="pair"><button class="btn small primary" data-action="ntfy-save">Salva</button>
+            <button class="btn small" data-action="ntfy-test"${TOPIC_PATTERN.test(saved) && topic === saved ? "" : " disabled"}>Manda una prova</button></div>${status}
+        <p class="faint">Con l’app Android non serve: le notifiche arrivano direttamente. Di notte, dalle 23 alle 8, arrivano senza suono.</p></div>`;
 }
 
 async function ntfyAction(action) {
@@ -717,9 +717,13 @@ async function ntfyAction(action) {
 async function clearNovita() {
     const uid = account.user?.uid;
     if (!uid || !novita.list.length) return;
-    if (!confirm(`Cancellare tutte le ${novita.list.length} Novità? Le uscite restano nella discografia degli artisti.`)) return;
+    const ids = novita.list.map((n) => n.id); // only the ones counted in the window
+    if (!(await ask({ title: "Svuotare le Novità?", confirm: "Svuota", danger: true,
+        text: ids.length === 1 ? "Cancello l’unica uscita nuova, anche nell’app Android. Resta nella discografia dell’artista."
+            : `Cancello tutte le ${ids.length} uscite nuove, anche nell’app Android. Restano nelle discografie degli artisti.` }))) return;
+    if (account.user?.uid !== uid) return;
     try {
-        await removeNovita(uid, novita.list.map((n) => n.id));
+        await removeNovita(uid, ids);
     } catch (err) {
         novita.error = explainError(err);
         render();
@@ -731,18 +735,12 @@ async function clearNovita() {
 // ------------------------------------------------------------------ backup (Impostazioni)
 
 function backupCard() {
-    if (!account.user || notAllowed()) return "";
     const status = backupStatus.message
-        ? `<p class="${backupStatus.ok ? "badge" : "error"}">${esc(backupStatus.message)}</p>` : "";
-    return `<h2>Copia di sicurezza</h2>
-        <div class="card">
-            <p class="small">Un file con le tue liste, le note, i segnalibri, gli avvisi e lo storico delle Novità. Tienilo sul telefono o sul PC: con «Ripristina» torna tutto com'era (gli artisti con lo stesso codice vengono sostituiti, gli altri restano).</p>
-            <p class="card-action button-row">
-                <button class="btn btn-primary" data-action="backup-download"${artists.state === "ok" ? "" : " disabled"}>Scarica la copia</button>
-                <label class="btn" for="backup-file">Ripristina da una copia</label>
-                <input type="file" id="backup-file" accept="application/json,.json" hidden>
-            </p>${status}
-        </div>`;
+        ? `<p class="${backupStatus.ok ? "notice" : "error"}" role="status">${esc(backupStatus.message)}</p>` : "";
+    return `<div class="card"><p>Un file con liste, note, segnalibri, canzoni spuntate e avvisi. Vale anche per l’app Android.</p>
+        <div class="pair"><button class="btn small primary" data-action="backup-download"${artists.state === "ok" ? "" : " disabled"}>Scarica la copia</button>
+            <button class="btn small" data-action="backup-choose">Ripristina</button></div>
+        <input type="file" id="backup-file" accept="application/json,.json" aria-label="File della copia" hidden>${status}</div>`;
 }
 
 function downloadBackup() {
@@ -756,7 +754,7 @@ function downloadBackup() {
     link.click();
     link.remove();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
-    Object.assign(backupStatus, { ok: true, message: `Copia scaricata: ${artists.list.length} artisti ✓` });
+    Object.assign(backupStatus, { ok: true, message: `Copia salvata: ${plural(artists.list.length, "artista", "artisti")}` });
     render();
 }
 
@@ -767,11 +765,14 @@ async function restoreBackup(input) {
     if (!uid || !file) return;
     try {
         const backup = parseBackup(await file.text());
-        const skipped = backup.skipped ? ` (${backup.skipped} non validi verranno saltati)` : "";
-        if (!confirm(`Ripristinare ${backup.artists.length} artisti dalla copia${skipped}? Quelli con lo stesso codice verranno sostituiti.`)) return;
+        const skipped = backup.skipped ? ` ${plural(backup.skipped, "non è valido e lo salto", "non sono validi e li salto")}.` : "";
+        const day = dayOf(backup.saved);
+        if (!(await ask({ title: "Ripristinare la copia?", confirm: "Ripristina",
+            text: `Ripristino ${plural(backup.artists.length, "artista", "artisti")} dalla copia${day ? ` ${day}` : ""}.${skipped} Quelli con lo stesso codice vengono sostituiti, gli altri restano.` }))) return;
+        if (account.user?.uid !== uid) return;
         await restoreArtists(uid, backup.artists);
         if (backup.ntfy) await saveSettings(uid, { ntfy: backup.ntfy });
-        Object.assign(backupStatus, { ok: true, message: `Ripristinati ${backup.artists.length} artisti ✓` });
+        Object.assign(backupStatus, { ok: true, message: `Copia ripristinata: ${plural(backup.artists.length, "artista", "artisti")}` });
     } catch (err) {
         Object.assign(backupStatus, { ok: false, message: `Copia non ripristinata: ${err.code ? explainError(err) : err.message}.` });
     }
@@ -779,78 +780,29 @@ async function restoreBackup(input) {
 }
 
 function pageImpostazioni() {
+    const section = (title, body) => `<section class="section"><h2 class="eyebrow">${title}</h2>${body}</section>`;
     const install = installPrompt
-        ? `<p class="card-action"><button class="btn btn-primary" data-action="install">Aggiungi alla schermata Home</button></p>`
-        : "";
-    // On the PC two columns: the account on the left, notifications, backup and app on the right
-    return header("Impostazioni", "Il tuo account, le notifiche e l'app.")
-        + `<div class="settings-grid"><section>
-        <h2>Account</h2>${accountCard()}${githubCard()}
-        </section><section>
-        <h2>Notifiche</h2>
-        ${ntfyCard()}
-        <div class="card"><ul class="settings-list">
-            <li><span>Controllo delle uscite</span><span class="value">ogni 3 ore</span></li>
-            <li><span>Per chi</span><span class="value">gli artisti in Controllare</span></li>
-            <li><span>Di notte</span><span class="value">dalle 23 alle 8 senza suono</span></li>
-            <li><span>Più di 3 uscite insieme</span><span class="value">una notifica sola</span></li>
-            <li><span>Tipi di uscita</span><span class="value">tutti; si cambiano nella pagina dell'artista</span></li>
-            <li><span>Artista appena aggiunto</span><span class="value">la prima volta nessun avviso</span></li>
-        </ul></div>
-        ${backupCard()}
-        <h2>App</h2>
-        <div class="card"><ul class="settings-list">
-            <li><span>Versione</span><span class="value">${esc(buildLabel())}</span></li>
-            <li><span>Dati delle uscite</span><span class="value">Deezer</span></li>
-        </ul>${install}</div>
-        </section></div>`;
+        ? `<p class="muted">Aggiungila alla schermata Home per aprirla come un’app.</p>
+            <button class="btn small" data-action="install">${icon("add")}Aggiungi alla schermata Home</button>` : "";
+    const app = `<div class="card"><div class="between"><b>CNS sul web</b><a class="link" href="privacy.html">Privacy</a></div>${install}
+        <p class="faint">${esc(buildLabel())}. Uscite, copertine e foto da Deezer; uscite annunciate da iTunes.</p></div>`;
+    // On the PC two columns: the account and the app on the left, notifications and backup on the right
+    return header("Impostazioni", "Account, notifiche e copia di sicurezza.") + notices()
+        + `<div class="settings main"><div class="stack">${section("Account", accountCard())}${section("App", app)}</div>
+        <div class="stack">${section("Notifiche", ntfyCard())}${notAllowed() ? "" : section("Copia di sicurezza", backupCard())}</div></div>`;
 }
 
 function accountCard() {
-    if (account.state === "loading") return `<div class="card"><p class="small">Controllo dell'accesso…</p></div>`;
-    if (account.state === "unavailable") {
-        return `<div class="card"><p>Firebase non si è caricato: forse sei senza connessione.</p>
-            <p class="small">Riapri l'app quando sei online per accedere e vedere le tue liste.</p></div>`;
-    }
-    const error = account.error ? `<p class="error">${esc(account.error)}</p>` : "";
-    const disabled = account.busy ? " disabled" : "";
-    if (!account.user) {
-        return `<div class="card"><p>Accedi con il tuo account Google: le tue liste vengono salvate su Firebase e solo tu puoi vederle.</p>
-            ${error}<p class="card-action"><button class="btn btn-primary" data-action="sign-in"${disabled}>Accedi con Google</button></p></div>`;
-    }
     const u = account.user;
-    return `<div class="card"><ul class="settings-list">
-            <li><span>Accesso fatto come</span><span class="value">${esc(u.name || u.email)}</span></li>
-            ${u.name && u.email ? `<li><span>Email</span><span class="value">${esc(u.email)}</span></li>` : ""}
-            <li><span>Codice utente</span><span class="value"><code class="uid">${esc(u.uid)}</code></span></li>
-        </ul>
-        <p class="small">Le tue liste sono nel tuo spazio personale su Firebase: nessun altro account può vederle.</p>
-        ${error}<p class="card-action button-row">
-            <button class="btn" data-action="copy-uid">${copied ? "Copiato ✓" : "Copia codice"}</button>
-            <button class="btn" data-action="sign-out"${disabled}>Esci</button>
-        </p>
-        <p class="card-action"><button class="link-button danger" data-action="delete-account"${disabled}>Elimina l'account</button></p>
-        </div>`;
-}
-
-function githubCard() {
-    if (!account.user) return "";
-    let text;
-    if (notAllowed()) text = `<span class="error">non disponibile: Firebase non fa entrare questo account</span>`;
-    else if (github.state === "loading") text = `<span class="small">lettura…</span>`;
-    else if (github.state === "error") text = `<span class="error">${esc(github.error)}</span>`;
-    else if (!github.data) text = "mai finora";
-    else {
-        const when = github.data.ultimo_contatto?.toDate?.();
-        text = when ? esc(dateTime(when)) : "data sconosciuta";
-        // Three runs in a row missing (GitHub can be hours late, but not this much)
-        if (when && Date.now() - when.getTime() > STALE_CHECK_HOURS * 36e5) {
-            text += `<br><span class="warn">in ritardo: GitHub non controlla da più di ${STALE_CHECK_HOURS} ore</span>`;
-        }
-    }
-    return `<div class="card"><ul class="settings-list">
-        <li><span>Ultimo controllo da GitHub</span><span class="value">${text}</span></li>
-    </ul><p class="small">Il controllo parte da solo ogni 3 ore, anche con il telefono e il PC spenti.</p></div>`;
+    const disabled = account.busy ? " disabled" : "";
+    const code = u.uid.length > 9 ? `${u.uid.slice(0, 4)}…${u.uid.slice(-4)}` : u.uid;
+    return `<div class="card"><div class="row">${photo("", u.name || u.email, "account")}<div class="grow"><b>${esc(u.name || u.email)}</b>
+            <p class="muted" style="overflow-wrap:anywhere">${u.name && u.email ? `${esc(u.email)} · Google` : "Accesso con Google"}</p></div></div>
+        <div class="uid">Codice utente <code>${esc(code)}</code>
+            <button class="btn small" data-action="copy-uid">${icon(copied ? "check" : "copy", 16)}${copied ? "Copiato" : "Copia"}</button></div>
+        ${account.error ? `<p class="error" role="alert">${esc(account.error)}</p>` : ""}
+        <div class="pair"><button class="btn small" data-action="sign-out"${disabled}>Esci</button>
+            <button class="btn small outline" data-action="delete-account"${disabled}>Elimina l’account</button></div></div>`;
 }
 
 // ------------------------------------------------------------------ Firebase
@@ -901,29 +853,32 @@ function followAccount() {
 
 async function accountAction(action) {
     account.error = "";
+    account.done = "";
     if (action === "copy-uid") {
         try {
             await navigator.clipboard.writeText(account.user.uid);
             copied = true;
             setTimeout(() => { copied = false; render(); }, 2000);
         } catch {
-            account.error = "Non riesco a copiare: tieni premuto sul codice per selezionarlo.";
+            account.error = `Non riesco a copiare. Il codice è ${account.user.uid}`;
         }
         render();
         return;
     }
-    if (action === "delete-account" && !confirm("Eliminare l'account?\n\nCancello da Firebase i tuoi artisti con note e "
-        + "segnalibri, le Novità, le uscite in arrivo, i telefoni registrati per le notifiche e l'account stesso, anche per "
-        + "l'app Android. Non si può annullare: prima, se vuoi, scarica la copia di sicurezza.\n\nPer sicurezza Google ti "
-        + "chiede di confermare chi sei.")) return;
+    if (action === "delete-account" && !(await ask({ title: "Eliminare l’account?", confirm: "Elimina", danger: true, glyph: "remove",
+        text: "Cancello da Firebase i tuoi artisti con note e segnalibri, le Novità, le uscite in arrivo, i telefoni per le notifiche e l’account, anche per l’app Android. Per sicurezza Google ti chiede di confermare chi sei.",
+        warning: "Non si può annullare: prima, se vuoi, scarica la copia di sicurezza." }))) return;
+    if (action === "sign-out" && !(await ask({ title: "Uscire dall’account?", confirm: "Esci",
+        text: "I tuoi artisti restano salvati nell’account: li ritrovi quando rientri." }))) return;
     account.busy = true;
+    let deleted = false;
     render();
     try {
         if (action === "delete-account") {
             stopWatching.forEach((stop) => stop()); // no more listening to what is being deleted
             stopWatching = [];
             await deleteAccount();
-            alert("Account eliminato.");
+            deleted = true;
         } else {
             await (action === "sign-in" ? signIn() : signOutUser());
         }
@@ -932,6 +887,7 @@ async function accountAction(action) {
         account.error = explainError(err);
     }
     account.busy = false;
+    if (deleted) account.done = "Account eliminato.";
     render();
 }
 
@@ -950,7 +906,9 @@ async function artistAction(button) {
             await updateArtist(uid, id, { lista });
         } else if (action === "remove") {
             const a = savedArtist(id);
-            if (!confirm(`Togliere ${a?.nome || "questo artista"} dalle tue liste? La nota andrà persa.`)) return;
+            if (!(await ask({ title: `Togliere ${a?.nome || "questo artista"}?`, confirm: "Togli", danger: true,
+                text: "Perdi la nota e il segnalibro di questo artista, anche nell’app Android." }))) return;
+            if (account.user?.uid !== uid) return;
             const back = LISTS[a?.lista]?.path || "/";
             await removeArtist(uid, id);
             location.hash = `#${back}`;
@@ -983,10 +941,10 @@ function render() {
     if (typing?.id === "search" && view.key === "cerca" && app.querySelector("#results")) {
         // Typing a search: redraw only the results, so the box keeps the focus and the keyboard
         app.querySelector("#results").innerHTML = searchResults(route().params.get("lista") === "recuperando" ? "recuperando" : "controllare");
-    } else if ((typing?.id === "nota" && view.key === "artista") || (typing?.id === "ntfy-topic" && view.key === "impostazioni")) {
+    } else if (("nota" in (typing?.dataset || {}) && view.key === "artista") || (typing?.id === "ntfy-topic" && view.key === "impostazioni")) {
         // Writing in a box: leave the page as it is until the box is left
     } else {
-        app.innerHTML = view.render();
+        app.innerHTML = account.user ? view.render() : pageWelcome();
         if (swipeDirection) {
             app.classList.remove("swipe-next", "swipe-prev");
             void app.offsetWidth; // restart the animation
@@ -995,6 +953,10 @@ function render() {
         }
     }
     document.title = `${view.label} – CNS`;
+    const sub = Boolean(account.user) && ["cerca", "artista"].includes(view.key);
+    document.body.classList.toggle("sub", sub);
+    document.getElementById("sub-bar").innerHTML = sub ? `<a href="#${LISTS[view.tab].path}" aria-label="Indietro">${icon("back", 24)}</a>
+        <span>${view.key === "cerca" ? `Aggiungi a ${LISTS[view.tab].label}` : ""}</span>` : "";
     renderNav(view.tab);
 }
 
@@ -1004,13 +966,11 @@ function renderNav(active) {
         ? { controllare: inList("controllare").length, recuperando: inList("recuperando").length, novita: unseenNovita() }
         : {};
     const nav = document.getElementById("nav-links");
+    nav.hidden = !account.user;
     nav.innerHTML = PAGES.map((p) => {
         const n = counts[p.key];
-        return `<a href="#${p.path}" class="${active === p.key ? "active" : ""}"${active === p.key ? ' aria-current="page"' : ""}>${esc(p.label)}${n ? ` <span class="count">${n}</span>` : ""}</a>`;
+        return `<a href="#${p.path}" class="${active === p.key ? "active" : ""}"${active === p.key ? ' aria-current="page"' : ""}>${icon(p.key, 22)}${esc(p.label)}${n ? ` <span class="count${p.key === "novita" ? " new" : ""}">${n}</span>` : ""}</a>`;
     }).join("");
-    // The menu scrolls sideways on narrow screens: keep the current page in view
-    const current = nav.querySelector("a.active");
-    if (current) nav.scrollLeft = Math.max(0, current.offsetLeft - nav.offsetLeft - (nav.clientWidth - current.offsetWidth) / 2);
 }
 
 // ------------------------------------------------------------------ events
@@ -1039,6 +999,9 @@ document.addEventListener("click", (e) => {
     if (action === "alert-kind") alertAction(button);
     if (action === "ntfy-save" || action === "ntfy-test") ntfyAction(action);
     if (action === "backup-download") downloadBackup();
+    if (action === "backup-choose") document.getElementById("backup-file")?.click();
+    if (action === "release-menu") releaseMenu(button);
+    if (action === "reload") location.reload();
     if (action === "novita-clear") clearNovita();
     if (action === "install" && installPrompt) {
         installPrompt.prompt();
@@ -1054,15 +1017,20 @@ document.addEventListener("input", (e) => {
 });
 
 document.addEventListener("change", (e) => {
-    if (e.target.id === "nota") saveNote(e.target);
+    if ("nota" in e.target.dataset) saveNote(e.target);
     if (e.target.dataset.action === "bm-auto") bookmarkAction(e.target);
     if (e.target.id === "backup-file") restoreBackup(e.target);
 });
 
 document.addEventListener("focusout", (e) => {
     // After leaving the note box, draw the page again with what was saved
-    if (["nota", "ntfy-topic"].includes(e.target.id)) setTimeout(render, 0);
+    if ("nota" in e.target.dataset || e.target.id === "ntfy-topic") setTimeout(render, 0);
 });
+
+document.addEventListener("toggle", (e) => {
+    const key = e.target.dataset?.fold;
+    if (key) openDetails[e.target.open ? "add" : "delete"](key);
+}, true);
 
 window.addEventListener("beforeinstallprompt", (e) => {
     e.preventDefault(); // shown as a button in Impostazioni instead of Chrome's banner
@@ -1093,7 +1061,7 @@ document.addEventListener("touchstart", (e) => {
     if (e.touches.length !== 1) return;
     const t = e.touches[0];
     if (t.clientX < SWIPE_EDGE || t.clientX > window.innerWidth - SWIPE_EDGE) return;
-    if (e.target.closest(".nav-links, .segmented, .chips, input, select, textarea")) return; // they scroll or type by themselves
+    if (e.target.closest(".nav-links, .segments, dialog, input, select, textarea")) return; // they scroll or type by themselves
     swipe = { x: t.clientX, y: t.clientY, horizontal: null };
 }, { passive: true });
 
@@ -1127,7 +1095,7 @@ document.addEventListener("touchcancel", endSwipe);
 // On the PC the arrow keys do what the swipe does on the phone (not while typing in a box)
 document.addEventListener("keydown", (e) => {
     if (e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
-    if (e.target.closest("input, textarea, select, [contenteditable]")) return;
+    if (e.target.closest("input, textarea, select, dialog, [contenteditable]")) return;
     const step = e.key === "ArrowRight" ? 1 : e.key === "ArrowLeft" ? -1 : 0;
     const target = step && swipeTarget(step);
     if (!target) return;
@@ -1140,7 +1108,6 @@ document.getElementById("app").addEventListener("animationend", (e) => e.current
 
 // ------------------------------------------------------------------ start
 
-document.getElementById("version").textContent = buildLabel();
 render();
 
 startFirebase((user) => {

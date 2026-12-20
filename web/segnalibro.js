@@ -1,6 +1,6 @@
 // The bookmark of Recuperando: which releases of an artist were listened to or skipped.
-// It is saved in the artist's document as ``fatte``: { <release key>: { s: "a" | "s", t: time } }
-// ("a" = ascoltato, "s" = saltato). The key is the one of the merged release in
+// It is saved in the artist's document as ``fatte``: { <release key>: { s: "a" | "s" | "n", t: time } }
+// ("a" = ascoltato, "s" = saltato, "n" = non è suo). The key is the one of the merged release in
 // discografia.js (kind + title without version marks), so a new remix of a release already
 // listened to does not come back in the queue. Pure functions, no network.
 import { normalize } from "./deezer.js";
@@ -8,6 +8,7 @@ import { arrange } from "./discografia.js";
 
 export const LISTENED = "a";
 export const SKIPPED = "s";
+export const NOT_MINE = "n"; // the release of an artist with the same name: hidden everywhere
 // What a discography to catch up holds by default: compilations are left out
 export const DEFAULT_KINDS = ["album", "ep", "single", "featuring"];
 
@@ -27,10 +28,20 @@ export function marksByKey(raw = {}) {
     return marks;
 }
 
+/** The releases that are really of this artist, and the ones hidden with "Non è suo". */
+export function visibleGroups(groups, fatte = {}) {
+    const marks = marksByKey(fatte || {});
+    return groups.filter((g) => marks[g.key]?.s !== NOT_MINE);
+}
+export function hiddenGroups(groups, fatte = {}) {
+    const marks = marksByKey(fatte || {});
+    return groups.filter((g) => marks[g.key]?.s === NOT_MINE);
+}
+
 /** The queue of an artist: the releases of the chosen kinds, oldest first, split in done and to do. */
 export function queueOf(groups, fatte = {}, kinds = DEFAULT_KINDS) {
     fatte = marksByKey(fatte);
-    const all = arrange(groups.filter((g) => kinds.includes(g.kind)), "", true);
+    const all = arrange(visibleGroups(groups, fatte).filter((g) => kinds.includes(g.kind)), "", true);
     const pending = all.filter((g) => !fatte[g.key]);
     const listened = all.filter((g) => fatte[g.key]?.s === LISTENED).length;
     const skipped = all.filter((g) => fatte[g.key]?.s === SKIPPED).length;
@@ -58,6 +69,7 @@ export function markUpTo(queueAll, key, fatte, now = Date.now()) {
 export function undoLast(fatte) {
     let lastKey = null;
     for (const [key, value] of Object.entries(fatte || {})) {
+        if (value?.s === NOT_MINE) continue; // a hidden release comes back only with "Rimetti"
         if (!lastKey || (value?.t || 0) >= (fatte[lastKey]?.t || 0)) lastKey = key;
     }
     if (!lastKey) return { fatte: fatte || {}, key: null };

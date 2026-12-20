@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { groupReleases, releaseFromApi } from "../discografia.js";
-import { LISTENED, SKIPPED, mark, markUpTo, progress, queueOf, undoLast, unmark } from "../segnalibro.js";
+import { LISTENED, NOT_MINE, SKIPPED, hiddenGroups, mark, markUpTo, progress, queueOf, undoLast, unmark, visibleGroups } from "../segnalibro.js";
 
 let next = 1;
 const rel = (title, date, type = "single") => releaseFromApi({ id: next++, title, release_date: date, record_type: type });
@@ -100,4 +100,31 @@ test("segnalibro precedente del web e di Android, compreso Annulla", async () =>
     assert.deepEqual(artistChanges(sdk, { fatte: structuredClone(marksByKey(fatte)) }, { fatte }), []);
     const next = undoLast(marksByKey(fatte)).fatte;
     assert.deepEqual(artistChanges(sdk, { fatte: next }, { fatte }), [["fatte", "single|straße"], null]);
+});
+
+test("«Non è suo» toglie l'uscita da discografia, coda e conteggi, e si può rimettere", () => {
+    const key = keyOf("RISE");
+    const before = queueOf(groups);
+    const fatte = mark({ [keyOf("Warriors")]: { s: LISTENED, t: 1 } }, key, NOT_MINE, 5);
+    const q = queueOf(groups, fatte);
+    assert.equal(q.total, before.total - 1);
+    assert.equal(q.listened, 1);
+    assert.ok(!q.all.some((g) => g.key === key));
+    assert.ok(!visibleGroups(groups, fatte).some((g) => g.key === key));
+    assert.deepEqual(hiddenGroups(groups, fatte).map((g) => g.key), [key]);
+    const back = unmark(fatte, key);
+    assert.equal(queueOf(groups, back).total, before.total);
+    assert.equal(hiddenGroups(groups, back).length, 0);
+});
+
+test("«Annulla l'ultimo» non tocca le uscite nascoste", () => {
+    const hidden = { [keyOf("RISE")]: { s: NOT_MINE, t: 9 } };
+    assert.equal(undoLast({ ...hidden, [keyOf("Warriors")]: { s: LISTENED, t: 1 } }).key, keyOf("Warriors"));
+    assert.deepEqual(undoLast(hidden), { fatte: hidden, key: null });
+});
+
+test("«Arrivato qui» non segna come ascoltata un'uscita nascosta", () => {
+    const hidden = { [keyOf("RISE")]: { s: NOT_MINE, t: 9 } };
+    const after = markUpTo(queueOf(groups, hidden).all, keyOf("Take Over"), hidden, 20);
+    assert.equal(after[keyOf("RISE")].s, NOT_MINE);
 });

@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-    <meta name="theme-color" content="#000000">
+    <meta name="theme-color" content="#070807">
     <meta name="description" content="Avvisi sulle uscite nuove dei cantanti che segui e recupero delle loro discografie">
     <title>CNS – Chi Ni Sindimu</title>
     <link rel="manifest" href="manifest.webmanifest">
@@ -13,16 +13,13 @@
 </head>
 <body>
     <nav class="navbar">
-        <a href="#/" class="logo"><img src="icons/icon-192.png" alt="" width="28" height="28"> CNS <span class="logo-sub">Chi Ni Sindimu</span></a>
-        <div class="nav-links" id="nav-links"></div>
+        <a href="#/" class="logo"><span class="vinyl logo-disc" aria-hidden="true"></span> CNS <span class="logo-sub">Chi Ni Sindimu</span></a>
+        <div class="sub-bar" id="sub-bar"></div>
+        <div class="nav-links" id="nav-links" hidden></div>
     </nav>
     <main class="container" id="app">
-        <p class="empty-state">Caricamento…</p>
+        <div class="status"><p>Caricamento…</p></div>
     </main>
-    <footer class="footer">
-        <small>Dati delle uscite da <a href="https://www.deezer.com/" target="_blank" rel="noopener">Deezer</a>. L'ascolto è su Spotify.</small>
-        <small id="version"></small>
-    </footer>
     <script type="module" src="app.js"></script>
 </body>
 </html>
