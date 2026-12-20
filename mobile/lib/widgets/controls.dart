@@ -72,8 +72,9 @@ class CnsButton extends StatelessWidget {
 
 /// I pulsanti restano affiancati finché c'è spazio per entrambe le etichette.
 class ActionPair extends StatelessWidget {
-  const ActionPair(this.first, this.second, {super.key});
+  const ActionPair(this.first, this.second, {super.key, this.secondWider = false});
   final Widget first, second;
+  final bool secondWider; // per un'etichetta lunga
 
   @override
   Widget build(BuildContext context) => LayoutBuilder(
@@ -84,8 +85,8 @@ class ActionPair extends StatelessWidget {
       return Row(
         spacing: 8,
         children: [
-          Expanded(child: first),
-          Expanded(child: second),
+          Expanded(flex: secondWider ? 3 : 1, child: first),
+          Expanded(flex: secondWider ? 5 : 1, child: second),
         ],
       );
     },
@@ -170,6 +171,7 @@ class CnsField extends StatelessWidget {
     this.autofillHints,
     this.autofocus = false,
     this.enabled = true,
+    this.lines = 1,
   });
 
   final String label;
@@ -181,6 +183,7 @@ class CnsField extends StatelessWidget {
   final TextInputAction? action;
   final ValueChanged<String>? onSubmitted, onChanged;
   final Iterable<String>? autofillHints;
+  final int lines; // più di una: il campo cresce col testo fino al doppio
 
   @override
   Widget build(BuildContext context) => Column(
@@ -193,6 +196,8 @@ class CnsField extends StatelessWidget {
         child: TextField(
           controller: controller,
           obscureText: obscure,
+          minLines: lines,
+          maxLines: lines == 1 ? 1 : lines * 2,
           autocorrect: false,
           enableSuggestions: false,
           keyboardType: keyboardType,
@@ -412,5 +417,66 @@ class _DisclosureState extends State<Disclosure> {
       ),
       if (expanded) widget.child,
     ],
+  );
+}
+
+/// Il titoletto maiuscolo di una sezione, con un comando a destra se serve.
+class Eyebrow extends StatelessWidget {
+  const Eyebrow(this.text, {super.key, this.color = CnsColors.faint, this.action});
+  final String text;
+  final Color color;
+  final Widget? action;
+
+  @override
+  Widget build(BuildContext context) => Row(
+    children: [
+      Expanded(
+        child: Semantics(
+          header: true,
+          label: text,
+          child: ExcludeSemantics(
+            child: Text(text.toUpperCase(), style: CnsText.eyebrow.copyWith(color: color)),
+          ),
+        ),
+      ),
+      ?action,
+    ],
+  );
+}
+
+/// Una riga che si spunta: il riquadro sta a destra, come nelle tavole.
+class CheckRow extends StatelessWidget {
+  const CheckRow({super.key, required this.value, required this.onChanged, required this.child});
+  final bool value;
+  final ValueChanged<bool>? onChanged;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => MergeSemantics(
+    child: Semantics(
+      checked: value,
+      child: InkWell(
+        onTap: onChanged == null ? null : () => onChanged!(!value),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 9),
+          child: Row(
+            spacing: 12,
+            children: [
+              Expanded(child: child),
+              Container(
+                width: 24,
+                height: 24,
+                decoration: BoxDecoration(
+                  color: value ? CnsColors.green : null,
+                  borderRadius: BorderRadius.circular(7),
+                  border: value ? null : Border.all(width: 2, color: CnsColors.faint),
+                ),
+                child: value ? const Center(child: CnsIcon(CnsGlyph.check, size: 16, color: Colors.white)) : null,
+              ),
+            ],
+          ),
+        ),
+      ),
+    ),
   );
 }

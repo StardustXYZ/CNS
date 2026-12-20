@@ -131,8 +131,8 @@ void main() {
       expect(find.byType(CnsMenu), findsOneWidget);
       await tester.tap(find.descendant(of: find.byType(CnsMenu), matching: find.text('Impostazioni')));
       await tester.pumpAndSettle();
-      expect(find.text('Capo · Capo@gmail.com'), findsOneWidget);
-      expect(find.text('Codice utente: capo'), findsOneWidget);
+      expect(find.text('Capo@gmail.com · Google'), findsOneWidget);
+      expect(find.textContaining('Codice utente  capo', findRichText: true), findsOneWidget);
       expect(find.textContaining('ammess'), findsNothing);
       expect(tester.takeException(), isNull);
     });
@@ -194,7 +194,7 @@ void main() {
       await tester.tap(find.widgetWithText(FilledButton, 'Elimina'));
       await tester.pumpAndSettle();
       await tester.enterText(field('Password'), 'segreta1');
-      await tester.tap(find.widgetWithText(FilledButton, 'Conferma'));
+      await tester.tap(find.widgetWithText(FilledButton, 'Conferma ed elimina'));
       await tester.pumpAndSettle();
       expect(backend.reauths, ['segreta1']);
       expect(backend.deleted, ['amico']);
@@ -206,7 +206,7 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.descendant(of: find.byType(CnsMenu), matching: find.text('Impostazioni')));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Esci dall’account'));
+      await tester.tap(find.text('Esci'));
       await tester.pumpAndSettle();
       expect(find.text('Uscire dall’account?'), findsOneWidget);
       await tester.tap(find.widgetWithText(FilledButton, 'Esci'));

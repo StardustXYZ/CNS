@@ -7,7 +7,7 @@ import '../widgets/feedback.dart';
 import '../widgets/icons.dart';
 import '../widgets/navigation.dart';
 import '../widgets/vinyl.dart';
-import 'impostazioni_page.dart' show SettingsCard;
+import 'impostazioni_page.dart' show SettingsCard, SettingsRow;
 import 'widgets.dart' show openLink;
 
 /// Gives the pages the update check (null in the tests).
@@ -85,57 +85,40 @@ class AppInfoCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final store = UpdateScope.of(context);
-    String status;
-    if (store == null) {
-      status = '';
-    } else if (store.checking) {
-      status = 'Controllo se c’è una versione nuova…';
-    } else if (store.problem != null) {
-      status = store.problem!;
-    } else if (store.available != null) {
-      status = 'È uscita la versione ${store.available!.version}.';
-    } else if (store.checkedAt != null) {
-      status = 'Hai l’ultima versione.';
-    } else {
-      status = '';
-    }
+    final available = store?.available;
+    final status = switch (store) {
+      null => '',
+      _ when store.checking => 'controllo se c’è una versione nuova…',
+      _ when store.problem != null => store.problem!,
+      _ when available != null => 'è uscita la ${available.version}',
+      _ when store.checkedAt != null => 'hai l’ultima versione',
+      _ => '',
+    };
     return SettingsCard(
       title: 'App',
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Text('CNS, versione $version.'),
-          const Text(
-            'Uscite, copertine e foto da Deezer; uscite annunciate da iTunes.',
-            style: TextStyle(fontSize: 12, color: CnsColors.textMuted),
+      children: [
+        if (store != null)
+          SettingsRow(
+            glyph: available == null ? CnsGlyph.retry : CnsGlyph.download,
+            title: available == null ? 'Controlla gli aggiornamenti' : 'Scarica la ${available.version}',
+            detail: status.isEmpty ? 'CNS $version' : 'CNS $version · $status',
+            onTap: available != null
+                ? () => downloadUpdate(context, available)
+                : store.checking
+                ? null
+                : store.check,
           ),
-          if (status.isNotEmpty) Text(status),
-          const SizedBox(height: 8),
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            children: [
-              if (store != null && store.available != null)
-                FilledButton.icon(
-                  onPressed: () => downloadUpdate(context, store.available!),
-                  icon: const Icon(Icons.download),
-                  label: Text('Scarica la ${store.available!.version}'),
-                )
-              else if (store != null)
-                OutlinedButton.icon(
-                  onPressed: store.checking ? null : store.check,
-                  icon: const Icon(Icons.refresh),
-                  label: const Text('Controlla gli aggiornamenti'),
-                ),
-              OutlinedButton.icon(
-                onPressed: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const PrivacyPage())),
-                icon: const Icon(Icons.privacy_tip_outlined),
-                label: const Text('Privacy'),
-              ),
-            ],
-          ),
-        ],
-      ),
+        SettingsRow(
+          glyph: CnsGlyph.eye,
+          title: 'Privacy',
+          detail: 'Quali dati usa CNS',
+          onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const PrivacyPage())),
+        ),
+        Text(
+          '${store == null && version.isNotEmpty ? 'CNS $version. ' : ''}Uscite, copertine e foto da Deezer; uscite annunciate da iTunes.',
+          style: CnsText.small.copyWith(height: 1.5),
+        ),
+      ],
     );
   }
 }

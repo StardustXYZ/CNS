@@ -34,14 +34,14 @@ Future<void> openLink(BuildContext context, String url) async {
 }
 
 class MusicLinks extends StatelessWidget {
-  const MusicLinks({super.key, required this.spotify, required this.deezer});
-  final String spotify, deezer;
+  const MusicLinks({super.key, required this.spotify, required this.deezer, this.store = 'Deezer'});
+  final String spotify, deezer, store;
 
   @override
   Widget build(BuildContext context) => Wrap(
     spacing: 8,
     children: [
-      for (final (name, url) in [('Spotify', spotify), ('Deezer', deezer)])
+      for (final (name, url) in [('Spotify', spotify), (store, deezer)])
         if (isWebLink(url))
           CnsButton(
             name,

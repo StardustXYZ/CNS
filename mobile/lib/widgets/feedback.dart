@@ -6,7 +6,7 @@ import 'icons.dart';
 import 'vinyl.dart';
 
 class CnsCard extends StatelessWidget {
-  const CnsCard({super.key, required this.child, this.border = CnsColors.border, this.padding=16});
+  const CnsCard({super.key, required this.child, this.border = CnsColors.border, this.padding = 16});
   final Widget child;
   final Color border;
   final double padding;
@@ -97,8 +97,10 @@ class CnsDialog extends StatelessWidget {
     required this.onConfirm,
     this.danger = false,
     this.titleStyle = CnsText.dialog,
+    this.glyph,
   });
 
+  final CnsGlyph? glyph;
   final String title, confirm;
   final Widget content;
   final VoidCallback onConfirm;
@@ -116,11 +118,21 @@ class CnsDialog extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           spacing: 14,
           children: [
+            if (glyph != null)
+              Align(
+                alignment: Alignment.centerLeft,
+                child: CircleAvatar(
+                  radius: 26,
+                  backgroundColor: glyph == CnsGlyph.remove ? CnsColors.red.withAlpha(0x24) : CnsColors.surface2,
+                  child: CnsIcon(glyph!, size: 25, color: glyph == CnsGlyph.remove ? CnsColors.red : CnsColors.text),
+                ),
+              ),
             Semantics(namesRoute: true, header: true, child: Text(title, style: titleStyle)),
             DefaultTextStyle.merge(style: CnsText.body.copyWith(height: 1.5), child: content),
             ActionPair(
               CnsButton('Annulla', tone: ButtonTone.secondary, onPressed: () => Navigator.pop(context)),
               CnsButton(confirm, tone: danger ? ButtonTone.danger : ButtonTone.primary, onPressed: onConfirm),
+              secondWider: confirm.length > 14,
             ),
           ],
         ),
@@ -136,13 +148,25 @@ Future<bool> confirmAction(
   required String confirm,
   bool danger = false,
   TextStyle titleStyle = CnsText.dialog,
+  CnsGlyph? glyph,
+  String? warning,
 }) async =>
     await showDialog<bool>(
       context: context,
       animationStyle: motionStyle(context),
       builder: (dialog) => CnsDialog(
         title: title,
-        content: Text(message),
+        glyph: glyph,
+        content: warning == null
+            ? Text(message)
+            : Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                spacing: 14,
+                children: [
+                  Text(message),
+                  Text(warning, style: CnsText.paragraph.copyWith(color: CnsColors.red)),
+                ],
+              ),
         confirm: confirm,
         danger: danger,
         titleStyle: titleStyle,

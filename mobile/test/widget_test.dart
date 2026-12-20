@@ -39,7 +39,7 @@ void main() {
     expect(find.text('Le uscite nuove degli artisti in Controllare.'), findsOneWidget);
     await tester.tap(menuItem('Impostazioni'));
     await tester.pumpAndSettle();
-    expect(find.text('Account'), findsOneWidget); // the real page, no longer the placeholder
+    expect(find.text('ACCOUNT'), findsOneWidget); // the real page, no longer the placeholder
   });
 
   testWidgets('scorrendo con il dito si passa alla pagina accanto', (tester) async {

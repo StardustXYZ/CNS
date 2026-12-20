@@ -65,6 +65,7 @@ abstract final class CnsText {
   static const section = TextStyle(fontFamily: display, fontSize: 18, fontWeight: FontWeight.w700, height: 1.1);
   static const cardTitle = TextStyle(fontFamily: display, fontSize: 17, fontWeight: FontWeight.w700, height: 1.1);
 
+  static const day = TextStyle(fontFamily: display, fontSize: 26, fontWeight: FontWeight.w800, height: 1);
   static const release = TextStyle(fontFamily: display, fontSize: 40, fontWeight: FontWeight.w800, height: 1);
   static const pick = TextStyle(fontFamily: display, fontSize: 32, fontWeight: FontWeight.w800, height: 1);
   static const heavyDialog = TextStyle(fontFamily: display, fontSize: 24, fontWeight: FontWeight.w800, height: 1.1);
@@ -83,6 +84,7 @@ abstract final class CnsText {
     color: CnsColors.faint,
     fontFeatures: [FontFeature.tabularFigures()],
   );
+  static const note = TextStyle(fontSize: 13.5, height: 1.5, color: CnsColors.textMuted);
   static const body = TextStyle(
     fontFamily: 'Inter',
     fontSize: 15,
@@ -110,6 +112,7 @@ abstract final class CnsText {
   );
   static const smallButton = TextStyle(fontFamily: 'Inter', fontSize: 14, fontWeight: FontWeight.w600);
   static const pill = TextStyle(fontSize: 13, fontWeight: FontWeight.w600);
+  static const accentPill = TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: CnsColors.accent);
   static const compactTag = TextStyle(fontSize: 11, fontWeight: FontWeight.w600);
   static const tag = TextStyle(fontSize: 12, fontWeight: FontWeight.w600);
   static const badge = TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700);

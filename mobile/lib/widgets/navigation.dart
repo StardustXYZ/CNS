@@ -214,7 +214,9 @@ class TabBody extends StatelessWidget {
     this.actions = const [],
     this.children = const [],
     this.status,
+    this.padding = const EdgeInsets.fromLTRB(20, 0, 20, 24),
   });
+  final EdgeInsets padding;
   final int index;
   final Widget banner;
   final List<Widget> actions, children;
@@ -227,7 +229,7 @@ class TabBody extends StatelessWidget {
       SliverToBoxAdapter(child: banner),
       if (children.isNotEmpty)
         SliverPadding(
-          padding: const EdgeInsets.fromLTRB(20, 0, 20, 24),
+          padding: padding,
           sliver: SliverList.list(children: children),
         ),
       if (status != null) StatusSliver(child: status!),

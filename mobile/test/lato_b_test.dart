@@ -238,7 +238,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byType(CnsMenu), findsOneWidget);
     await tap(tester, find.bySemanticsLabel('Impostazioni'));
-    await tap(tester, find.text('Esci dall’account'));
+    await tap(tester, find.text('Esci'));
     expect(find.text('Uscire dall’account?'), findsOneWidget);
     await tap(tester, find.text('Annulla'));
     expect(app.account.user, isNotNull);

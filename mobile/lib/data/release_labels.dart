@@ -34,6 +34,29 @@ String comingDate(String iso, DateTime today) {
   return 'esce ${days[date.weekday - 1]} ${date.day} ${_months[date.month - 1]}';
 }
 
+/// "ven", "7", "mar" per il riquadro di un'uscita annunciata.
+(String, String, String) dateTile(String iso) {
+  final date = DateTime.tryParse(iso);
+  if (date == null) return ('', '?', '');
+  const days = ['lun', 'mar', 'mer', 'gio', 'ven', 'sab', 'dom'];
+  return (days[date.weekday - 1], '${date.day}', _months[date.month - 1].substring(0, 3));
+}
+
+/// "3 feb alle 09:17", con l'anno se non è quello in corso.
+String momentLabel(DateTime moment, DateTime today) {
+  final d = moment.toLocal();
+  String two(int n) => n.toString().padLeft(2, '0');
+  return '${releaseDate(isoDay(d), today: today)} alle ${two(d.hour)}:${two(d.minute)}';
+}
+
+/// " del 2 febbraio" per la copia di sicurezza; vuoto se la data non si legge.
+String backupDay(String iso, DateTime today) {
+  final d = DateTime.tryParse(iso)?.toLocal();
+  if (d == null) return '';
+  final year = d.year == today.year ? '' : ' ${d.year}';
+  return '${d.day == 8 || d.day == 11 ? ' dell’' : ' del '}${d.day} ${_months[d.month - 1]}$year';
+}
+
 String newsKey(NewsItem n, String name) => groupKey(Release(id: n.id, title: n.titolo, type: n.tipo), name);
 
 /// Matching by artist and merged release key keeps a namesake out of the list preview too.

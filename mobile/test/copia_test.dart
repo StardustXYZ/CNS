@@ -184,10 +184,10 @@ void main() {
     testWidgets('«Ripristina» chiede conferma, poi riscrive artisti e argomento', (tester) async {
       final (app, files) = await open(tester);
       files.toPick = File('../tests/fixtures/copia_web.json').readAsStringSync();
-      await tester.tap(find.text('Ripristina da una copia'));
+      await tester.tap(find.text('Ripristina'));
       await tester.pumpAndSettle();
       expect(find.text('Ripristinare la copia?'), findsOneWidget);
-      expect(find.textContaining('Ripristino 3 artisti dalla copia.'), findsOneWidget);
+      expect(find.textContaining('Ripristino 3 artisti dalla copia del 15 novembre'), findsOneWidget);
       await tester.tap(find.widgetWithText(FilledButton, 'Ripristina'));
       await tester.pumpAndSettle();
       expect(app.backupBackend.restored.map((a) => a.$1), ['4050205', '7402526', '13']);
@@ -199,7 +199,7 @@ void main() {
     testWidgets('un file sbagliato: messaggio chiaro e niente scritto', (tester) async {
       final (app, files) = await open(tester);
       files.toPick = '{"votes": {}}';
-      await tester.tap(find.text('Ripristina da una copia'));
+      await tester.tap(find.text('Ripristina'));
       await tester.pumpAndSettle();
       expect(find.text('Copia non ripristinata: il file non è una copia di CNS.'), findsOneWidget);
       expect(app.backupBackend.restored, isEmpty);

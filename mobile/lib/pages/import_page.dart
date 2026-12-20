@@ -5,8 +5,10 @@ import '../data/deezer.dart';
 import '../data/importer.dart';
 import '../theme.dart';
 import '../widgets/controls.dart';
-import '../widgets/feedback.dart' show say;
+import '../widgets/feedback.dart';
+import '../widgets/icons.dart';
 import '../widgets/navigation.dart';
+import '../widgets/vinyl.dart';
 import 'list_pages.dart';
 
 /// Import many artists at once: the favourite artists of a public Deezer profile, or a list
@@ -62,11 +64,14 @@ class _ImportPageState extends State<ImportPage> {
     try {
       final found = _source == _Source.profile
           ? await findFromProfile(deezer, text)
-          : await findByNames(deezer, names,
+          : await findByNames(
+              deezer,
+              names,
               onProgress: (done, total) {
                 if (mounted) setState(() => _progress = (done, total));
               },
-              cancelled: () => _stopped);
+              cancelled: () => _stopped,
+            );
       if (mounted) setState(() => _found = found);
     } catch (err) {
       if (mounted) setState(() => _problem = '$err');
@@ -77,13 +82,20 @@ class _ImportPageState extends State<ImportPage> {
 
   Future<void> _save() async {
     final store = ArtistsScope.of(context);
-    final chosen = [for (final c in _found ?? const <ImportCandidate>[]) if (c.selected && c.artist != null) c.artist!];
+    final chosen = [
+      for (final c in _found ?? const <ImportCandidate>[])
+        if (c.selected && c.artist != null) c.artist!,
+    ];
     setState(() => _saving = true);
     try {
       final added = await store.addMany(chosen, _destination);
       if (!mounted) return;
       final label = Lists.labels[_destination];
-      say(context, added == 0 ? 'Nessun artista nuovo: erano già tutti nelle tue liste.' : 'Aggiunti $added artisti a $label.');
+      say(context, switch (added) {
+        0 => 'Nessun artista nuovo: erano già tutti nelle tue liste.',
+        1 => 'Aggiunto 1 artista a $label.',
+        _ => 'Aggiunti $added artisti a $label.',
+      });
       Navigator.of(context).pop();
     } catch (err) {
       if (mounted) setState(() => _problem = '$err');
@@ -96,179 +108,274 @@ class _ImportPageState extends State<ImportPage> {
   Widget build(BuildContext context) {
     final store = ArtistsScope.of(context);
     final found = _found;
-    return Scaffold(
-      appBar: const CnsAppBar('Importa artisti'),
-      body: found == null ? _form() : _review(store, found),
-    );
+    return Scaffold(appBar: const CnsAppBar('Importa artisti'), body: found == null ? _form() : _review(store, found));
   }
+
+  static const _profileHelp =
+      'Il profilo deve essere pubblico: prendo i suoi artisti preferiti. '
+      'Nell’app Deezer: Profilo › Condividi › Copia link.';
 
   Widget _form() {
     final profile = _source == _Source.profile;
-    return ListView(
-      padding: const EdgeInsets.all(16),
-      children: [
-        CnsSegments<_Source>(
-          labels: const {_Source.profile: 'Profilo Deezer', _Source.names: 'Elenco di nomi'},
-          value: _source,
-          onChanged: _searching ? null : (s) => setState(() {
-            _source = s;
-            _problem = null;
-            _input.clear();
-          }),
-        ),
-        const SizedBox(height: 14),
-        Text(
-          profile
-              ? 'Incolla il link di un profilo Deezer pubblico: prendo i suoi artisti preferiti. '
-                  'Nell’app Deezer: Profilo › Condividi › Copia link.'
-              : 'Scrivi o incolla i nomi, uno per riga. Li cerco su Deezer uno alla volta.',
-          style: const TextStyle(fontSize: 13, color: CnsColors.textMuted, height: 1.4),
-        ),
-        const SizedBox(height: 10),
-        TextField(
-          controller: _input,
-          enabled: !_searching,
-          autocorrect: false,
-          keyboardType: profile ? TextInputType.url : TextInputType.multiline,
-          minLines: profile ? 1 : 6,
-          maxLines: profile ? 1 : 12,
-          decoration: InputDecoration(
-            labelText: profile ? 'Link del profilo' : 'Nomi degli artisti',
-            hintText: profile ? 'https://www.deezer.com/it/profile/…' : 'Ava Max\nArctic Monkeys\nK/DA',
-            border: const OutlineInputBorder(),
-            alignLabelWithHint: true,
+    return CustomScrollView(
+      slivers: [
+        SliverPadding(
+          padding: const EdgeInsets.fromLTRB(20, 14, 20, 20),
+          sliver: SliverList.list(
+            children: [
+              CnsSegments<_Source>(
+                labels: const {_Source.profile: 'Profilo Deezer', _Source.names: 'Elenco di nomi'},
+                value: _source,
+                onChanged: _searching
+                    ? null
+                    : (s) => setState(() {
+                        _source = s;
+                        _problem = null;
+                        _input.clear();
+                      }),
+              ),
+              const SizedBox(height: 14),
+              CnsField(
+                label: profile ? 'Link del profilo' : 'Un artista per riga',
+                hint: profile ? 'https://www.deezer.com/it/profile/…' : 'Ava Max\nArctic Monkeys\nK/DA',
+                controller: _input,
+                enabled: !_searching,
+                invalid: _problem != null,
+                keyboardType: profile ? TextInputType.url : TextInputType.multiline,
+                lines: profile ? 1 : 5,
+              ),
+              const SizedBox(height: 16),
+              if (profile) ...[const Text(_profileHelp, style: CnsText.note), const SizedBox(height: 16)],
+              if (_problem != null) ...[_ProblemLine(_problem!), const SizedBox(height: 16)],
+              CnsButton(
+                _searching ? 'Cerco…' : 'Cerca su Deezer',
+                glyph: CnsGlyph.search,
+                onPressed: _searching ? null : _search,
+              ),
+              if (!profile) ...[
+                const SizedBox(height: 16),
+                const Text('Nel passo dopo controlli i risultati e scegli la lista.', style: CnsText.note),
+              ],
+            ],
           ),
         ),
-        if (_problem != null)
-          Padding(
-            padding: const EdgeInsets.only(top: 10),
-            child: Text(_problem!, style: const TextStyle(color: CnsColors.red)),
+        if (_searching)
+          SliverFillRemaining(
+            hasScrollBody: false,
+            child: Semantics(
+              liveRegion: true,
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(36, 12, 36, 24),
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  spacing: 12,
+                  children: [
+                    const Vinyl(size: 112, spinning: true),
+                    const SizedBox(height: 8),
+                    const Text('Cerco gli artisti su Deezer', textAlign: TextAlign.center, style: CnsText.state),
+                    if (_progress != null) Text('${_progress!.$1} di ${_progress!.$2}', style: CnsText.stateDetail),
+                  ],
+                ),
+              ),
+            ),
           ),
-        const SizedBox(height: 14),
-        FilledButton.icon(
-          onPressed: _searching ? null : _search,
-          icon: const Icon(Icons.search),
-          label: Text(_searching ? 'Cerco…' : 'Cerca su Deezer'),
-        ),
-        if (_searching && _progress != null) ...[
-          const SizedBox(height: 12),
-          LinearProgressIndicator(value: _progress!.$1 / _progress!.$2),
-          const SizedBox(height: 4),
-          Text('${_progress!.$1} di ${_progress!.$2}', style: const TextStyle(fontSize: 12, color: CnsColors.textMuted)),
-        ] else if (_searching)
-          const Padding(padding: EdgeInsets.only(top: 12), child: LinearProgressIndicator()),
       ],
     );
   }
 
   Widget _review(ArtistStore store, List<ImportCandidate> found) {
-    final usable = [for (final c in found) if (c.artist != null && store.byId(c.artist!.id) == null) c];
+    final usable = [
+      for (final c in found)
+        if (c.artist != null && store.byId(c.artist!.id) == null) c,
+    ];
     final already = found.where((c) => c.artist != null && store.byId(c.artist!.id) != null).length;
-    final missing = found.where((c) => c.artist == null).toList();
-    final bulk = usable.where((c) => c.titles == null);
-    final selectAll = bulk.any((c) => !c.selected);
+    final missing = [
+      for (final c in found)
+        if (c.artist == null) c.query,
+    ];
+    final namesakes = <String, List<ImportCandidate>>{};
+    for (final c in usable) {
+      if (c.titles != null) (namesakes[c.query] ??= []).add(c);
+    }
+    final others = [
+      for (final c in usable)
+        if (c.titles == null) c,
+    ];
+    final selectAll = !others.any((c) => c.selected);
     final chosen = usable.where((c) => c.selected).length;
+    final summary = [
+      if (already > 0)
+        already == 1 ? '1 è già nelle tue liste e lo salto.' : '$already sono già nelle tue liste e li salto.',
+      if (missing.isNotEmpty) missing.length == 1 ? '1 non trovato.' : '${missing.length} non trovati.',
+    ].join(' ');
     return Column(
       children: [
         Expanded(
           child: ListView(
-            padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
+            padding: const EdgeInsets.fromLTRB(20, 18, 20, 20),
             children: [
-              Text(
-                [
-                  'Trovati ${usable.length} artisti nuovi.',
-                  if (already > 0) '$already sono già nelle tue liste e li salto.',
-                  if (missing.isNotEmpty) '${missing.length} non trovati.',
-                ].join(' '),
-                style: const TextStyle(fontSize: 14, height: 1.4),
+              Semantics(
+                header: true,
+                child: Text(switch (usable.length) {
+                  0 => 'Nessun artista nuovo',
+                  1 => 'Trovato 1 artista nuovo',
+                  final n => 'Trovati $n artisti nuovi',
+                }, style: CnsText.state),
               ),
-              const SizedBox(height: 4),
-              const Text('Togli la spunta a quelli sbagliati. Quelli con un nome diverso da come l’hai scritto '
-                  'sono senza spunta: controllali.',
-                  style: TextStyle(fontSize: 12, color: CnsColors.textMuted, height: 1.35)),
-              if (bulk.length != usable.length)
-                const Text('Ci sono omonimi. Spunta tu quelli che vuoi seguire.',
-                    style: TextStyle(fontSize: 12, color: CnsColors.yellow)),
-              if (bulk.length > 1)
-                Align(
-                  alignment: Alignment.centerLeft,
-                  child: TextButton(
-                    onPressed: () => setState(() {
-                      for (final c in bulk) {
-                        c.selected = selectAll;
-                      }
-                    }),
-                    child: Text(bulk.length == usable.length
-                        ? (selectAll ? 'Seleziona tutti' : 'Togli tutte le spunte')
-                        : (selectAll ? 'Seleziona tutti tranne gli omonimi' : 'Deseleziona tutti tranne gli omonimi')),
+              if (summary.isNotEmpty) ...[const SizedBox(height: 4), Text(summary, style: CnsText.note)],
+              const SizedBox(height: 14),
+              for (final e in namesakes.entries) ...[
+                CnsCard(
+                  padding: 14,
+                  border: CnsColors.yellow.withAlpha(0x55),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    spacing: 4,
+                    children: [
+                      Row(
+                        spacing: 8,
+                        children: [
+                          Expanded(child: Text(e.key, style: CnsText.cardTitle)),
+                          StatusTag(
+                            e.value.length == 1 ? '1 omonimo' : '${e.value.length} omonimi',
+                            color: CnsColors.yellow,
+                          ),
+                        ],
+                      ),
+                      const Text(
+                        'Su Deezer ce n’è più di uno. Spunta quelli che vuoi seguire: guarda le canzoni.',
+                        style: CnsText.label,
+                      ),
+                      for (final c in e.value) _candidate(c),
+                    ],
                   ),
                 ),
-              for (final c in usable)
-                CheckboxListTile(
-                  contentPadding: EdgeInsets.zero,
-                  value: c.selected,
-                  onChanged: (v) => setState(() => c.selected = v ?? false),
-                  secondary: ArtistPhoto(url: c.artist!.picture, size: 40),
-                  title: Text(c.artist!.name, style: const TextStyle(fontWeight: FontWeight.w600)),
-                  subtitle: Text(
-                    c.titles != null
-                        ? [fansLabel(c.artist!.fans), '${c.artist!.albums} uscite', 'ID ${c.artist!.id}', ...c.titles!].join(' · ')
-                        : c.exact || c.query.isEmpty
-                            ? fansLabel(c.artist!.fans)
-                            : 'Hai scritto “${c.query}” · ${fansLabel(c.artist!.fans)}',
-                    style: TextStyle(fontSize: 12, color: c.exact ? CnsColors.textMuted : CnsColors.yellow),
+                const SizedBox(height: 14),
+              ],
+              if (others.isNotEmpty)
+                CnsCard(
+                  padding: 14,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Row(
+                        children: [
+                          Expanded(child: Text(namesakes.isEmpty ? 'Artisti' : 'Gli altri', style: CnsText.cardTitle)),
+                          if (others.length > 1)
+                            CnsButton(
+                              selectAll ? 'Spunta tutti' : 'Togli le spunte',
+                              tone: ButtonTone.link,
+                              compact: true,
+                              onPressed: () => setState(() {
+                                for (final c in others) {
+                                  c.selected = selectAll;
+                                }
+                              }),
+                            ),
+                        ],
+                      ),
+                      for (final c in others) _candidate(c),
+                    ],
                   ),
                 ),
               if (missing.isNotEmpty) ...[
-                const SizedBox(height: 8),
-                Text('Non trovati: ${missing.map((c) => c.query).join(', ')}',
-                    style: const TextStyle(fontSize: 12, color: CnsColors.textMuted)),
-              ],
-              if (_problem != null)
-                Padding(
-                  padding: const EdgeInsets.only(top: 10),
-                  child: Text(_problem!, style: const TextStyle(color: CnsColors.red)),
+                const SizedBox(height: 14),
+                Text(
+                  '${missing.length == 1 ? 'Non trovato' : 'Non trovati'}: ${missing.join(', ')}',
+                  style: CnsText.label,
                 ),
+              ],
+              if (_problem != null) ...[const SizedBox(height: 14), _ProblemLine(_problem!)],
             ],
           ),
         ),
-        SafeArea(
-          top: false,
-          child: Container(
-            padding: const EdgeInsets.fromLTRB(16, 10, 16, 12),
-            decoration: const BoxDecoration(
-              color: CnsColors.surface,
-              border: Border(top: BorderSide(color: CnsColors.border)),
-            ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                CnsSegments<String>(
-                  labels: const {Lists.controllare: 'In Controllare', Lists.recuperando: 'In Recuperando'},
-                  value: _destination,
-                  onChanged: _saving ? null : (s) => setState(() => _destination = s),
-                ),
-                const SizedBox(height: 8),
-                Row(
-                  children: [
-                    TextButton(
-                      onPressed: _saving ? null : () => setState(() => _found = null),
-                      child: const Text('Indietro'),
-                    ),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: FilledButton(
-                        onPressed: _saving || chosen == 0 ? null : _save,
-                        child: Text(_saving ? 'Salvo…' : 'Aggiungi $chosen artisti'),
+        Container(
+          decoration: const BoxDecoration(
+            color: CnsColors.bar,
+            border: Border(top: BorderSide(color: CnsColors.border)),
+          ),
+          child: SafeArea(
+            top: false,
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(20, 11, 20, 20),
+              child: Column(
+                spacing: 9,
+                children: [
+                  CnsSegments<String>(
+                    labels: const {Lists.controllare: 'In Controllare', Lists.recuperando: 'In Recuperando'},
+                    value: _destination,
+                    onChanged: _saving ? null : (s) => setState(() => _destination = s),
+                  ),
+                  Row(
+                    spacing: 8,
+                    children: [
+                      CnsButton(
+                        'Indietro',
+                        tone: ButtonTone.secondary,
+                        onPressed: _saving ? null : () => setState(() => _found = null),
                       ),
-                    ),
-                  ],
-                ),
-              ],
+                      Expanded(
+                        child: CnsButton(
+                          _saving ? 'Salvo…' : 'Aggiungi $chosen ${chosen == 1 ? 'artista' : 'artisti'}',
+                          onPressed: _saving || chosen == 0 ? null : _save,
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
             ),
           ),
         ),
       ],
     );
   }
+
+  Widget _candidate(ImportCandidate c) {
+    final a = c.artist!;
+    final different = !c.exact && c.query.isNotEmpty;
+    return CheckRow(
+      value: c.selected,
+      onChanged: _saving ? null : (v) => setState(() => c.selected = v),
+      child: Row(
+        spacing: 12,
+        children: [
+          ArtistPhoto(url: a.picture, name: a.name, size: 44),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(a.name, style: CnsText.choice),
+                Text(
+                  c.titles != null
+                      ? '${fansLabel(a.fans)} · ${a.albums == 1 ? '1 uscita' : '${a.albums} uscite'} · ID ${a.id}'
+                      : '${different ? 'Hai scritto «${c.query}» · ' : ''}${fansLabel(a.fans)}',
+                  style: different ? CnsText.caption.copyWith(color: CnsColors.yellow) : CnsText.caption,
+                ),
+                if (c.titles?.isNotEmpty ?? false)
+                  Text(c.titles!.join(' · '), maxLines: 2, overflow: TextOverflow.ellipsis, style: CnsText.caption),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _ProblemLine extends StatelessWidget {
+  const _ProblemLine(this.text);
+  final String text;
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+    liveRegion: true,
+    child: Row(
+      spacing: 8,
+      children: [
+        const CnsIcon(CnsGlyph.warning, color: CnsColors.red),
+        Expanded(child: Text(text, style: CnsText.problem)),
+      ],
+    ),
+  );
 }

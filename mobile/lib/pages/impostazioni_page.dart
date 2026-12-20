@@ -4,9 +4,12 @@ import '../data/account.dart' show AccountStore, ReauthNeeded;
 import '../data/backup.dart';
 import '../data/copia.dart' show BackupError, ParsedBackup;
 import '../data/notifications.dart';
+import '../data/release_labels.dart';
 import '../theme.dart';
+import '../widgets/artwork.dart';
 import '../widgets/controls.dart';
 import '../widgets/feedback.dart';
+import '../widgets/icons.dart';
 import '../widgets/navigation.dart';
 import 'account_pages.dart';
 import 'app_info.dart';
@@ -43,7 +46,8 @@ class ImpostazioniPage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return TabBody(
-      index: 3, banner: const UpdateBanner(),
+      index: 3,
+      banner: const UpdateBanner(),
       children: [
         const AccountCard(),
         const NotificationsCard(),
@@ -54,40 +58,68 @@ class ImpostazioniPage extends StatelessWidget {
   }
 }
 
-/// A box of the Impostazioni page, as the cards of the web app.
+/// Una sezione di Impostazioni: titoletto e riquadro.
 class SettingsCard extends StatelessWidget {
-  const SettingsCard({super.key, required this.title, required this.child});
+  const SettingsCard({super.key, required this.title, required this.children});
 
   final String title;
-  final Widget child;
+  final List<Widget> children;
 
   @override
-  Widget build(BuildContext context) {
-    return Container(
-      margin: const EdgeInsets.only(bottom: 16),
-      padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        color: CnsColors.surface,
-        borderRadius: BorderRadius.circular(10),
-        border: Border.all(color: CnsColors.border),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Text(title, style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700)),
-          const SizedBox(height: 8),
-          DefaultTextStyle.merge(
-            style: const TextStyle(fontSize: 13, color: CnsColors.textMuted, height: 1.4),
-            child: child,
-          ),
-        ],
-      ),
-    );
-  }
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.only(top: 4, bottom: 14),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      spacing: 8,
+      children: [
+        Eyebrow(title),
+        CnsCard(
+          child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, spacing: 12, children: children),
+        ),
+      ],
+    ),
+  );
 }
 
-/// "Account": who is signed in, the user code, the allow list for the administrator, and
-/// the way out.
+/// Una riga di Impostazioni che apre o avvia qualcosa.
+class SettingsRow extends StatelessWidget {
+  const SettingsRow({super.key, required this.glyph, required this.title, required this.detail, required this.onTap});
+  final CnsGlyph glyph;
+  final String title, detail;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) => MergeSemantics(
+    child: Semantics(
+      button: true,
+      child: InkWell(
+        onTap: onTap,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: 48),
+          child: Row(
+            spacing: 12,
+            children: [
+              CnsIcon(glyph, size: 20, color: CnsColors.textMuted),
+              Expanded(
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(title, style: CnsText.choice),
+                    Text(detail, style: CnsText.caption),
+                  ],
+                ),
+              ),
+              const CnsIcon(CnsGlyph.next, color: CnsColors.faint),
+            ],
+          ),
+        ),
+      ),
+    ),
+  );
+}
+
+/// "Account": who is signed in, the user code and the way out.
 class AccountCard extends StatelessWidget {
   const AccountCard({super.key});
 
@@ -97,39 +129,41 @@ class AccountCard extends StatelessWidget {
     final user = account.user;
     if (user == null) return const SizedBox();
     final name = user.name ?? '';
+    final how = user.google ? 'Google' : 'email e password';
     return SettingsCard(
       title: 'Account',
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Text(
-            name.isNotEmpty ? '$name · ${user.email}' : user.email,
-            style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: CnsColors.text),
-          ),
-          const SizedBox(height: 4),
-          Text(user.google ? 'Accesso con Google' : 'Accesso con email e password'),
-          const SizedBox(height: 4),
-          UserCode(uid: user.uid),
-          const SizedBox(height: 4),
-          Align(
-            alignment: Alignment.centerLeft,
-            child: TextButton.icon(
-              onPressed: account.busy ? null : () => confirmSignOut(context, account),
-              icon: const Icon(Icons.logout, size: 18),
-              label: const Text('Esci dall’account'),
+      children: [
+        Row(
+          spacing: 12,
+          children: [
+            ArtistPhoto(url: '', name: name.isEmpty ? user.email : name, size: 52),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(name.isEmpty ? user.email : name, style: CnsText.artist),
+                  Text(name.isEmpty ? 'Accesso con $how' : '${user.email} · $how', style: CnsText.label),
+                ],
+              ),
             ),
+          ],
+        ),
+        UserCode(uid: user.uid, boxed: true),
+        ActionPair(
+          CnsButton(
+            'Esci',
+            tone: ButtonTone.secondary,
+            compact: true,
+            onPressed: account.busy ? null : () => confirmSignOut(context, account),
           ),
-          Align(
-            alignment: Alignment.centerLeft,
-            child: TextButton.icon(
-              style: TextButton.styleFrom(foregroundColor: CnsColors.red),
-              onPressed: account.busy ? null : () => confirmDeleteAccount(context, account),
-              icon: const Icon(Icons.delete_forever, size: 18),
-              label: const Text('Elimina l’account'),
-            ),
+          CnsButton(
+            'Elimina l’account',
+            tone: ButtonTone.remove,
+            compact: true,
+            onPressed: account.busy ? null : () => confirmDeleteAccount(context, account),
           ),
-        ],
-      ),
+        ),
+      ],
     );
   }
 }
@@ -192,11 +226,20 @@ class _BackupCardState extends State<BackupCard> {
   }
 
   Future<bool> _confirm(ParsedBackup backup) async {
-    final skipped = backup.skipped > 0 ? ' (${backup.skipped} non validi verranno saltati)' : '';
-    return confirmAction(context, title: 'Ripristinare la copia?',
-      message: 'Ripristino ${backup.artists.length} artisti dalla copia$skipped. '
-          'Quelli con lo stesso codice verranno sostituiti, gli altri restano.',
-      confirm: 'Ripristina');
+    final n = backup.artists.length;
+    final skipped = switch (backup.skipped) {
+      0 => '',
+      1 => ' Uno non è valido e lo salto.',
+      final s => ' $s non sono validi e li salto.',
+    };
+    return confirmAction(
+      context,
+      title: 'Ripristinare la copia?',
+      message:
+          'Ripristino ${n == 1 ? '1 artista' : '$n artisti'} dalla copia${backupDay(backup.saved, DateTime.now())}.$skipped '
+          'Quelli con lo stesso codice vengono sostituiti, gli altri restano.',
+      confirm: 'Ripristina',
+    );
   }
 
   @override
@@ -204,47 +247,39 @@ class _BackupCardState extends State<BackupCard> {
     final service = BackupScope.of(context);
     return SettingsCard(
       title: 'Copia di sicurezza',
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          const Text(
-            'Un file con le tue liste, le note, i segnalibri, le canzoni spuntate, gli avvisi e lo storico '
-            'delle Novità. Tienilo sul telefono o sul PC: con «Ripristina» torna tutto com’era. '
-            'È lo stesso file dell’app web: una copia fatta lì si ripristina qui, e viceversa.',
-          ),
-          const SizedBox(height: 10),
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            children: [
-              ListenableBuilder(
-                listenable: service.changes,
-                builder: (context, _) => FilledButton.icon(
-                  onPressed: _busy || !service.ready ? null : () => _run(_save),
-                  icon: const Icon(Icons.save_alt),
-                  label: const Text('Salva la copia'),
-                ),
-              ),
-              OutlinedButton.icon(
-                onPressed: _busy ? null : () => _run(_restore),
-                icon: const Icon(Icons.restore),
-                label: const Text('Ripristina da una copia'),
-              ),
-            ],
-          ),
-          if (_busy) const Padding(padding: EdgeInsets.only(top: 8), child: LinearProgressIndicator(minHeight: 2)),
-          if (_message != null)
-            Padding(
-              padding: const EdgeInsets.only(top: 8),
-              child: Text(_message!, style: TextStyle(color: _ok ? CnsColors.accent : CnsColors.red)),
+      children: [
+        const Text(
+          'Un file con liste, note, segnalibri, canzoni spuntate e avvisi. Vale anche per l’app web.',
+          style: CnsText.paragraph,
+        ),
+        ActionPair(
+          ListenableBuilder(
+            listenable: service.changes,
+            builder: (context, _) => CnsButton(
+              'Salva la copia',
+              compact: true,
+              onPressed: _busy || !service.ready ? null : () => _run(_save),
             ),
-        ],
-      ),
+          ),
+          CnsButton(
+            'Ripristina',
+            tone: ButtonTone.secondary,
+            compact: true,
+            onPressed: _busy ? null : () => _run(_restore),
+          ),
+        ),
+        if (_busy) const LinearProgressIndicator(minHeight: 2),
+        if (_message != null)
+          Semantics(
+            liveRegion: true,
+            child: Text(_message!, style: CnsText.problem.copyWith(color: _ok ? CnsColors.accent : CnsColors.red)),
+          ),
+      ],
     );
   }
 }
 
-/// "Notifiche": the switch for this phone, and a word about ntfy (the web app's notifications).
+/// "Notifiche": the switch for this phone.
 class NotificationsCard extends StatelessWidget {
   const NotificationsCard({super.key});
 
@@ -253,51 +288,45 @@ class NotificationsCard extends StatelessWidget {
     final store = NotificationScope.of(context);
     return SettingsCard(
       title: 'Notifiche',
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          if (store == null)
-            const Text('Le notifiche non sono disponibili in questa versione dell’app.')
-          else ...[
-            SwitchListTile(
-              contentPadding: EdgeInsets.zero,
-              value: store.on,
-              onChanged: store.ready && !store.busy ? store.setOn : null,
-              title: const Text(
+      children: store == null
+          ? const [Text('Le notifiche non sono disponibili in questa versione dell’app.', style: CnsText.detail)]
+          : [
+              CnsSwitch(
                 'Notifiche su questo telefono',
-                style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: CnsColors.text),
+                detail: store.on
+                    ? 'Tocca una notifica per aprire Novità.'
+                    : 'Accendile per sapere qui delle uscite nuove.',
+                value: store.on,
+                onChanged: store.ready && !store.busy ? store.setOn : null,
               ),
-              subtitle: Text(
-                store.on
-                    ? '✓ Ti avviso qui quando un artista di Controllare pubblica qualcosa, e il giorno delle uscite in arrivo.'
-                    : 'Accendile per ricevere qui le uscite nuove: toccando la notifica si apre la pagina Novità.',
+              if (store.loading || store.busy) const LinearProgressIndicator(minHeight: 2),
+              if (store.problem != null)
+                Semantics(
+                  liveRegion: true,
+                  child: Text(store.problem!, style: CnsText.problem.copyWith(color: CnsColors.yellow)),
+                ),
+              Text(
+                'Di notte, dalle 23 alle 8, arrivano senza suono.',
+                style: CnsText.paragraph.copyWith(color: CnsColors.textMuted),
               ),
-            ),
-            if (store.loading || store.busy) const LinearProgressIndicator(minHeight: 2),
-            if (store.problem != null)
-              Padding(
-                padding: const EdgeInsets.only(top: 6),
-                child: Text(store.problem!, style: const TextStyle(color: CnsColors.yellow)),
-              ),
-            const SizedBox(height: 6),
-            const Text(
-              'Di notte (dalle 23 alle 8) arrivano senza suono. Se ricevi anche quelle di ntfy e ti bastano '
-              'queste, togli l’argomento ntfy nelle Impostazioni dell’app web.',
-            ),
-          ],
-        ],
-      ),
+            ],
     );
   }
 }
 
 /// "Elimina l'account", after asking: the data in Firebase and the account go away for good.
 Future<void> confirmDeleteAccount(BuildContext context, AccountStore account) async {
-  final ok = await confirmAction(context, title: 'Eliminare l’account?',
-    message: 'Cancello da Firebase i tuoi artisti con note e segnalibri, le Novità, le uscite in '
-        'arrivo, i telefoni registrati per le notifiche e l’account stesso, anche per l’app web. '
-        'Non si può annullare: prima, se vuoi, salva la copia di sicurezza.',
-    confirm: 'Elimina', danger: true);
+  final ok = await confirmAction(
+    context,
+    title: 'Eliminare l’account?',
+    glyph: CnsGlyph.remove,
+    message:
+        'Cancello da Firebase i tuoi artisti con note e segnalibri, le Novità, le uscite in arrivo, '
+        'i telefoni per le notifiche e l’account, anche per l’app web.',
+    warning: 'Non si può annullare: prima, se vuoi, salva la copia di sicurezza.',
+    confirm: 'Elimina',
+    danger: true,
+  );
   if (!ok || !context.mounted) return;
   final messenger = ScaffoldMessenger.of(context);
   var deleted = false;
@@ -325,8 +354,11 @@ Future<void> confirmDeleteAccount(BuildContext context, AccountStore account) as
 }
 
 /// The password again, before deleting an e-mail account (null if the window is closed).
-Future<String?> _askPassword(BuildContext context, String email) =>
-    showDialog<String>(context: context, animationStyle: motionStyle(context), builder: (_) => _PasswordDialog(email: email));
+Future<String?> _askPassword(BuildContext context, String email) => showDialog<String>(
+  context: context,
+  animationStyle: motionStyle(context),
+  builder: (_) => _PasswordDialog(email: email),
+);
 
 class _PasswordDialog extends StatefulWidget {
   const _PasswordDialog({required this.email});
@@ -350,20 +382,28 @@ class _PasswordDialogState extends State<_PasswordDialog> {
   Widget build(BuildContext context) {
     return CnsDialog(
       title: 'Conferma chi sei',
+      glyph: CnsGlyph.lock,
+      danger: true,
       content: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Text('Per sicurezza scrivi di nuovo la password di ${widget.email}.'),
+          Text(
+            'Per sicurezza scrivi di nuovo la password di ${widget.email}. Se chiudi questa finestra non cancello niente.',
+          ),
           const SizedBox(height: 12),
           CnsField(
-            label: 'Password', controller: _field,
-            obscure: true, autofocus: true, autofillHints: const [AutofillHints.password],
+            label: 'Password',
+            controller: _field,
+            obscure: true,
+            autofocus: true,
+            autofillHints: const [AutofillHints.password],
             onSubmitted: (v) => Navigator.of(context).pop(v),
           ),
         ],
       ),
-      confirm: 'Conferma', onConfirm: () => Navigator.of(context).pop(_field.text),
+      confirm: 'Conferma ed elimina',
+      onConfirm: () => Navigator.of(context).pop(_field.text),
     );
   }
 }

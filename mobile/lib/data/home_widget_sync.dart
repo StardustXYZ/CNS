@@ -44,11 +44,18 @@ class HomeWidgetBridge implements WidgetBridge {
   Stream<Uri?> get links => HomeWidget.widgetClicked;
 }
 
-/// The lines of "Ultime uscite": the last three Novità, "• Titolo — Artista".
-String novitaText(List<NewsItem> novita) {
-  if (novita.isEmpty) return 'Nessuna novità per ora.';
-  return [for (final n in novita.take(3)) '• ${n.titolo} — ${n.artista}'].join('\n');
-}
+/// The rows of "Ultime uscite": title, "artist · kind" and kind (for the colour) of the last three Novità.
+Map<String, String?> novitaRows(List<NewsItem> novita) => {
+  'novita_testo': novita.isEmpty ? 'Nessuna novità per ora.' : null,
+  for (var i = 0; i < 3; i++) ...{
+    'novita_${i + 1}_titolo': novita.elementAtOrNull(i)?.titolo,
+    'novita_${i + 1}_dettaglio': switch (novita.elementAtOrNull(i)) {
+      null => null,
+      final n => '${n.artista} · ${kinds[n.tipo]?.label ?? 'Uscita'}',
+    },
+    'novita_${i + 1}_tipo': novita.elementAtOrNull(i)?.tipo,
+  },
+};
 
 /// The artist of "Prossimo da recuperare": the one in Recuperando listened to most recently
 /// (where the last mark is), or the first by name.
@@ -66,20 +73,28 @@ SavedArtist? currentArtist(List<SavedArtist> recuperando) {
   return best ?? (recuperando.isEmpty ? null : recuperando.first);
 }
 
-/// What "Prossimo da recuperare" shows: title, detail and the artist to open.
-({String titolo, String dettaglio, String id}) nextText(SavedArtist? artist, DiscoEntry? entry) {
-  if (artist == null) return (titolo: 'Niente da recuperare', dettaglio: 'Aggiungi un artista a Recuperando.', id: '');
+typedef NextText = ({String titolo, String dettaglio, String id, String tipo, int fatte, int totale});
+
+/// What "Prossimo da recuperare" shows: title, detail, the artist to open, the kind and the bookmark.
+/// Without a kind the widget draws the record instead of the cover.
+NextText nextText(SavedArtist? artist, DiscoEntry? entry) {
+  NextText only(String titolo, String dettaglio) =>
+      (titolo: titolo, dettaglio: dettaglio, id: artist?.id ?? '', tipo: '', fatte: 0, totale: 0);
+  if (artist == null) return only('Niente da recuperare', 'Aggiungi un artista a Recuperando.');
   if (entry == null || entry.state != LoadState.ok) {
-    return (titolo: artist.nome, dettaglio: 'Apri CNS per caricare la discografia.', id: artist.id);
+    return only(artist.nome, 'Apri CNS per caricare la discografia.');
   }
   final queue = queueOf(groupReleases(entry.releases, artist.nome), artist.fatte, artist.tipiRecupero);
   final next = queue.next;
-  if (queue.total == 0) return (titolo: 'Niente da recuperare', dettaglio: artist.nome, id: artist.id);
-  if (next == null) return (titolo: 'Discografia finita 🎉', dettaglio: artist.nome, id: artist.id);
+  if (queue.total == 0) return only('Niente da recuperare', artist.nome);
+  if (next == null) return only('Discografia finita', artist.nome);
   return (
     titolo: next.main.title,
-    dettaglio: '${artist.nome} · ${kinds[next.kind]!.label} · ${queue.done} di ${queue.total}',
+    dettaglio: '${artist.nome} · ${queue.done} di ${queue.total}',
     id: artist.id,
+    tipo: next.kind,
+    fatte: queue.done,
+    totale: queue.total,
   );
 }
 
@@ -106,17 +121,18 @@ class WidgetSync {
   }
 
   Map<String, String?> texts() {
-    if (_artists.state != LoadState.ok) {
-      return {'novita_testo': null, 'prossimo_titolo': null, 'prossimo_dettaglio': null, 'prossimo_id': null};
-    }
-    final artist = currentArtist(_artists.inList(Lists.recuperando));
-    final entry = artist == null ? null : _discos.ensure(artist.id);
-    final next = nextText(artist, entry);
+    final ready = _artists.state == LoadState.ok;
+    final artist = ready ? currentArtist(_artists.inList(Lists.recuperando)) : null;
+    final next = ready ? nextText(artist, artist == null ? null : _discos.ensure(artist.id)) : null;
     return {
-      'novita_testo': novitaText(_news.novita),
-      'prossimo_titolo': next.titolo,
-      'prossimo_dettaglio': next.dettaglio,
-      'prossimo_id': next.id,
+      ...novitaRows(ready ? _news.novita : const []),
+      if (!ready) 'novita_testo': null, // signed out: the widgets say to open CNS
+      'prossimo_titolo': next?.titolo,
+      'prossimo_dettaglio': next?.dettaglio,
+      'prossimo_id': next?.id,
+      'prossimo_tipo': next?.tipo,
+      'prossimo_fatte': next == null ? null : '${next.fatte}',
+      'prossimo_totale': next == null ? null : '${next.totale}',
     };
   }
 

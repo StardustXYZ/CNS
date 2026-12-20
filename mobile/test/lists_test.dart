@@ -74,7 +74,7 @@ void main() {
     await tester.tap(find.widgetWithText(FilledButton, 'Aggiungi').first);
     await tester.pumpAndSettle();
     expect(app.artistsBackend.saved('capo', '15741')!.lista, Lists.controllare);
-    expect(find.text('Già in lista ✓'), findsOneWidget);
+    expect(find.text('In lista'), findsOneWidget);
 
     // Lo stesso artista cercato da Recuperando: "Sposta qui"
     await tester.tap(find.byTooltip('Indietro')); // the back arrow, in Italian
@@ -125,7 +125,7 @@ void main() {
     expect(find.textContaining('Brano 21'), findsOneWidget);
     await tester.tap(find.textContaining('Brano 10'));
     await tester.pump();
-    await tester.tap(find.text('Aggiungi 1 artisti'));
+    await tester.tap(find.text('Aggiungi 1 artista'));
     await tester.pumpAndSettle();
     expect(app.artistsBackend.saved('capo', '10'), isNotNull);
     expect(app.artistsBackend.saved('capo', '21'), isNull);
@@ -140,9 +140,9 @@ void main() {
     await tester.enterText(find.byType(TextField), 'Amy Lee\nDaft\nEminem\nNessuno Così');
     await tester.tap(find.text('Cerca su Deezer'));
     await tester.pumpAndSettle(const Duration(milliseconds: 300));
-    expect(find.text('Trovati 2 artisti nuovi. 1 sono già nelle tue liste e li salto. 1 non trovati.'), findsOneWidget);
-    expect(find.text('Hai scritto “Daft” · 4 mln di fan'), findsOneWidget);
-    expect(find.text('Aggiungi 1 artisti'), findsOneWidget); // "Daft Punk" è senza spunta
+    expect(find.text('1 è già nelle tue liste e lo salto. 1 non trovato.'), findsOneWidget);
+    expect(find.text('Hai scritto «Daft» · 4 mln di fan'), findsOneWidget);
+    expect(find.text('Aggiungi 1 artista'), findsOneWidget); // "Daft Punk" è senza spunta
     await tester.tap(find.text('Daft Punk'));
     await tester.pump();
     await tester.tap(find.text('In Recuperando'));

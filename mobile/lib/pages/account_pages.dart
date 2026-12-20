@@ -263,13 +263,42 @@ class _ConfirmEmail extends StatelessWidget {
 }
 
 class UserCode extends StatelessWidget {
-  const UserCode({super.key, required this.uid});
+  const UserCode({super.key, required this.uid, this.boxed = false});
   final String uid;
+  final bool boxed; // in Impostazioni: riquadro con il codice accorciato, si copia intero
 
   @override
-  Widget build(BuildContext context) => Row(
+  Widget build(BuildContext context) => boxed
+      ? Container(
+          padding: const EdgeInsets.only(left: 12),
+          decoration: BoxDecoration(
+            color: CnsColors.background,
+            borderRadius: BorderRadius.circular(12),
+            border: Border.all(color: CnsColors.border),
+          ),
+          child: _row(context),
+        )
+      : _row(context);
+
+  Widget _row(BuildContext context) => Row(
     children: [
-      Expanded(child: Text('Codice utente: $uid', style: CnsText.caption)),
+      if (boxed)
+        Expanded(
+          child: Text.rich(
+            TextSpan(
+              text: 'Codice utente  ',
+              children: [
+                TextSpan(
+                  text: uid.length > 9 ? '${uid.substring(0, 4)}…${uid.substring(uid.length - 4)}' : uid,
+                  style: const TextStyle(fontFamily: 'monospace', color: CnsColors.text),
+                ),
+              ],
+            ),
+            style: CnsText.caption,
+          ),
+        )
+      else
+        Expanded(child: Text('Codice utente: $uid', style: CnsText.caption)),
       IconButton(
         tooltip: 'Copia il codice utente',
         icon: const CnsIcon(CnsGlyph.copy, color: CnsColors.accent),

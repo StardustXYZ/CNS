@@ -27,7 +27,7 @@ void main() {
     return app;
   }
 
-  bool switchOn(WidgetTester tester) => tester.widget<SwitchListTile>(find.byType(SwitchListTile)).value;
+  bool switchOn(WidgetTester tester) => tester.widget<Switch>(find.byType(Switch)).value;
 
   testWidgets('accese: chiede il permesso e registra il telefono; spente: lo toglie', (tester) async {
     final app = await openSettings(tester, before: (app) => app.push.allowed = true);
@@ -37,7 +37,7 @@ void main() {
     expect(app.push.asked, ['permesso']);
     expect(app.phones.phones['capo'], {'telefono-di-prova': 'token-1'});
     expect(switchOn(tester), isTrue);
-    expect(find.textContaining('Ti avviso qui'), findsOneWidget);
+    expect(find.textContaining('Tocca una notifica'), findsOneWidget);
 
     // A new token from Firebase: saved again
     app.push.refresh.add('token-2');
@@ -84,8 +84,8 @@ void main() {
     await tester.tap(find.text('Notifiche su questo telefono'));
     await tester.pumpAndSettle();
     expect(app.phones.phones['capo'], isNotEmpty);
-    await tester.scrollUntilVisible(find.text('Esci dall’account'), -200, scrollable: settingsScroll());
-    await tester.tap(find.text('Esci dall’account'));
+    await tester.scrollUntilVisible(find.text('Esci'), -200, scrollable: settingsScroll());
+    await tester.tap(find.text('Esci'));
     await tester.pumpAndSettle();
     await tester.tap(find.widgetWithText(FilledButton, 'Esci'));
     await tester.pumpAndSettle();
