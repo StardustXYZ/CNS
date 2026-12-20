@@ -2,153 +2,211 @@ import 'package:flutter/material.dart';
 
 import '../data/artists.dart';
 import '../data/discografia.dart';
+import '../data/release_labels.dart';
 import '../data/segnalibro.dart';
 import '../theme.dart';
+import '../widgets/controls.dart';
+import '../widgets/feedback.dart';
+import '../widgets/icons.dart';
 import '../widgets/navigation.dart';
-import 'account_pages.dart' show attempt;
+import '../widgets/vinyl.dart' show Vinyl;
+import 'bookmark.dart';
 import 'list_pages.dart' show ArtistsScope;
 import 'widgets.dart';
 
-/// The songs of one release, with their length. In Recuperando each song can be ticked on its
-/// own, in any order: when they are all ticked, the release counts as listened.
-class TracksPage extends StatelessWidget {
+/// The songs of one release. In Recuperando each song can be ticked in any order.
+class TracksPage extends StatefulWidget {
   const TracksPage({super.key, required this.artistId, required this.group, required this.tickable, this.now});
-
   final String artistId;
   final ReleaseGroup group;
-  final bool tickable; // the release is in the artist's Recuperando queue
+  final bool tickable;
   final int Function()? now;
 
   @override
+  State<TracksPage> createState() => _TracksPageState();
+}
+
+class _TracksPageState extends State<TracksPage> {
+  Future<List<Track>>? _tracks;
+
+  @override
   Widget build(BuildContext context) {
-    final store = ArtistsScope.of(context);
-    final artist = store.byId(artistId);
-    final discos = DiscographyScope.of(context);
+    final artist = ArtistsScope.of(context).byId(widget.artistId);
+    final group = widget.group;
     final r = group.main;
+    final discos = DiscographyScope.of(context);
+    final done = artist?.fatte[group.key]?.state;
+    final tickable =
+        artist != null &&
+        widget.tickable &&
+        artist.lista == Lists.recuperando &&
+        artist.tipiRecupero.contains(group.kind) &&
+        done != notMine;
     return Scaffold(
       appBar: CnsAppBar(r.title),
-      body: FutureBuilder<List<Track>>(
-        future: discos.tracks(r.id),
-        builder: (context, snap) {
-          final header = <Widget>[
-            Row(children: [
-              ReleaseCover(url: r.cover, size: 96),
-              const SizedBox(width: 14),
-              Expanded(
-                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  Text(r.title, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700)),
-                  if (artist != null) Text(artist.nome, style: const TextStyle(color: CnsColors.textMuted)),
-                  Text('${kinds[group.kind]!.label} · ${dateLabel(group.date)}${r.explicit ? ' · 🅴' : ''}',
-                      style: const TextStyle(fontSize: 12, color: CnsColors.textMuted)),
-                  const SizedBox(height: 6),
-                  Wrap(spacing: 8, children: [
-                    FilledButton.tonal(
-                      onPressed: () => openLink(context, spotifySearchUrl(artist?.nome ?? '', r.title)),
-                      child: const Text('Spotify'),
+      body: SafeArea(
+        top: false,
+        child: FutureBuilder<List<Track>>(
+          future: _tracks ??= discos.tracks(r.id),
+          builder: (context, snap) {
+            final tracks = snap.data ?? const <Track>[];
+            final keys = trackKeys(tracks);
+            final ticks = artist?.canzoni[group.key] ?? const <String, int>{};
+            final count = keys.where(ticks.containsKey).length;
+            final seconds = tracks.fold<int>(0, (sum, t) => sum + t.duration);
+            final length = [
+              tracks.length == 1 ? '1 canzone' : '${tracks.length} canzoni',
+              if (seconds > 0) totalLabel(seconds),
+            ].join(' · ');
+            final disks = tracks.map((t) => t.disk).toSet();
+            final small = MediaQuery.sizeOf(context).width < 370 || MediaQuery.textScalerOf(context).scale(1) > 1.2;
+            return ListView(
+              padding: const EdgeInsets.fromLTRB(20, 18, 20, 32),
+              children: [
+                Row(
+                  spacing: 16,
+                  crossAxisAlignment: CrossAxisAlignment.end,
+                  children: [
+                    ReleaseCover(url: r.cover, kind: group.kind, size: small ? 86 : 134),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        spacing: 6,
+                        children: [
+                          ReleaseTag(group.kind),
+                          Text(r.title, style: small ? CnsText.pick : CnsText.release),
+                          Text(
+                            [
+                              if (artist != null) artist.nome,
+                              releaseDate(group.date),
+                              if (r.explicit) '🅴',
+                            ].join(' · '),
+                            style: CnsText.detail,
+                          ),
+                        ],
+                      ),
                     ),
-                    OutlinedButton(onPressed: () => openLink(context, r.link), child: const Text('Deezer')),
-                  ]),
-                ]),
-              ),
-            ]),
-            const SizedBox(height: 12),
-          ];
-          if (snap.hasError) {
-            return ListView(padding: const EdgeInsets.all(16), children: [
-              ...header,
-              Text('Canzoni non caricate: ${snap.error}', style: const TextStyle(color: CnsColors.red)),
-            ]);
-          }
-          if (!snap.hasData) {
-            return ListView(padding: const EdgeInsets.all(16), children: [
-              ...header,
-              const Center(child: Padding(padding: EdgeInsets.all(24), child: CircularProgressIndicator())),
-            ]);
-          }
-          final tracks = snap.data!;
-          final keys = trackKeys(tracks);
-          final ticks = artist?.canzoni[group.key] ?? const <String, int>{};
-          final done = artist?.fatte[group.key];
-          final total = tracks.fold<int>(0, (sum, t) => sum + t.duration);
-          final disks = tracks.map((t) => t.disk).toSet();
-          final ticked = keys.where(ticks.containsKey).length;
-          final rows = <Widget>[
-            Text(
-              [
-                '${tracks.length} ${tracks.length == 1 ? 'canzone' : 'canzoni'}',
-                if (total > 0) totalLabel(total),
-                if (tickable && tracks.isNotEmpty) 'ascoltate $ticked',
-              ].join(' · '),
-              style: const TextStyle(fontSize: 13, color: CnsColors.textMuted),
-            ),
-            if (tickable && done?.state == listened && ticked < tracks.length)
-              const Padding(
-                padding: EdgeInsets.only(top: 4),
-                child: Text('Segnata come ascoltata nel segnalibro.', style: TextStyle(fontSize: 12, color: CnsColors.accent)),
-              ),
-            if (tickable)
-              const Padding(
-                padding: EdgeInsets.only(top: 4),
-                child: Text('Spunta le canzoni che hai ascoltato, nell’ordine che vuoi: con tutte spuntate, '
-                    'l’uscita conta come ascoltata.',
-                    style: TextStyle(fontSize: 12, color: CnsColors.textMuted)),
-              ),
-            const SizedBox(height: 8),
-          ];
-          if (tracks.isEmpty) {
-            rows.add(const Text('Deezer non ha la lista delle canzoni di questa uscita.',
-                style: TextStyle(color: CnsColors.textMuted)));
-          }
-          int? lastDisk;
-          for (var i = 0; i < tracks.length; i++) {
-            final t = tracks[i];
-            if (disks.length > 1 && t.disk != lastDisk) {
-              rows.add(Padding(
-                padding: const EdgeInsets.only(top: 12, bottom: 4),
-                child: Text('Disco ${t.disk}', style: const TextStyle(fontWeight: FontWeight.w700, color: CnsColors.accent)),
-              ));
-              lastDisk = t.disk;
-            }
-            final number = Text('${t.position > 0 ? t.position : i + 1}',
-                style: const TextStyle(color: CnsColors.textMuted, fontFeatures: [FontFeature.tabularFigures()]));
-            final title = Text('${t.title}${t.explicit ? ' 🅴' : ''}');
-            final length = Text(durationLabel(t.duration), style: const TextStyle(fontSize: 12, color: CnsColors.textMuted));
-            if (tickable && artist != null) {
-              rows.add(CheckboxListTile(
-                contentPadding: EdgeInsets.zero,
-                dense: true,
-                controlAffinity: ListTileControlAffinity.leading,
-                value: ticks.containsKey(keys[i]),
-                title: Row(children: [SizedBox(width: 26, child: number), Expanded(child: title)]),
-                secondary: length,
-                onChanged: (_) {
-                  final (canzoni, fatte) = toggleSong(artist.canzoni, artist.fatte, group.key, keys[i], keys,
-                      now?.call() ?? DateTime.now().millisecondsSinceEpoch);
-                  attempt(context, () => store.updateProgress(artist, {
-                        'canzoni': canzoni,
-                        'fatte': fatte,
-                      }));
-                },
-              ));
-            } else {
-              rows.add(ListTile(
-                contentPadding: EdgeInsets.zero,
-                dense: true,
-                leading: SizedBox(width: 26, child: Center(child: number)),
-                title: title,
-                trailing: length,
-              ));
-            }
-          }
-          return ListView(padding: const EdgeInsets.all(16), children: [...header, ...rows]);
-        },
+                  ],
+                ),
+                const SizedBox(height: 14),
+                MusicLinks(spotify: spotifySearchUrl(artist?.nome ?? '', r.title), deezer: r.link),
+                const SizedBox(height: 10),
+                if (snap.hasError)
+                  RetryCard(
+                    title: 'Canzoni non caricate',
+                    detail: 'Deezer non risponde. Riprova tra qualche minuto.',
+                    onRetry: () => setState(() => _tracks = discos.tracks(r.id)),
+                  )
+                else if (!snap.hasData)
+                  const Center(child: Vinyl(size: 56, spinning: true))
+                else if (tracks.isEmpty)
+                  const Text('Deezer non ha la lista delle canzoni di questa uscita.', style: CnsText.subtitle)
+                else if (tickable)
+                  CnsCard(
+                    padding: 14,
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      spacing: 8,
+                      children: [
+                        Text(
+                          '$count di ${tracks.length} ${tracks.length == 1 ? 'canzone' : 'canzoni'}',
+                          style: CnsText.smallButton,
+                        ),
+                        BookmarkBar(value: count / tracks.length, height: 4),
+                        Text(
+                          done == listened && count < tracks.length
+                              ? 'Segnata come ascoltata nel segnalibro.'
+                              : 'Quando le spunti tutte, l’uscita conta come ascoltata.',
+                          style: CnsText.caption,
+                        ),
+                      ],
+                    ),
+                  )
+                else
+                  Text(length, style: CnsText.label),
+                const SizedBox(height: 10),
+                for (final (i, t) in tracks.indexed) ...[
+                  if (disks.length > 1 && (i == 0 || t.disk != tracks[i - 1].disk))
+                    Text('Disco ${t.disk}', style: CnsText.smallButton.copyWith(color: CnsColors.accent)),
+                  _Song(
+                    track: t,
+                    number: t.position > 0 ? t.position : i + 1,
+                    checked: ticks.containsKey(keys[i]),
+                    toggle: !tickable
+                        ? null
+                        : () {
+                            final (songs, marks) = toggleSong(
+                              artist.canzoni,
+                              artist.fatte,
+                              group.key,
+                              keys[i],
+                              keys,
+                              widget.now?.call() ?? DateTime.now().millisecondsSinceEpoch,
+                            );
+                            saveBookmark(context, artist, marks, songs: songs);
+                          },
+                  ),
+                ],
+                if (tickable && seconds > 0)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 12),
+                    child: Text(totalLabel(seconds), style: CnsText.caption, textAlign: TextAlign.end),
+                  ),
+              ],
+            );
+          },
+        ),
       ),
     );
   }
 }
 
-/// "5/12 canzoni" for a release with some songs ticked (null when none is).
-String? songsProgress(SavedArtist artist, ReleaseGroup group) {
-  final ticks = artist.canzoni[group.key];
-  return ticks == null || ticks.isEmpty ? null : '${ticks.length} ${ticks.length == 1 ? 'canzone' : 'canzoni'} spuntate';
+class _Song extends StatelessWidget {
+  const _Song({required this.track, required this.number, required this.checked, required this.toggle});
+  final Track track;
+  final int number;
+  final bool checked;
+  final VoidCallback? toggle;
+
+  @override
+  Widget build(BuildContext context) {
+    final on = checked && toggle != null;
+    return Semantics(
+      checked: toggle == null ? null : checked,
+      child: InkWell(
+        onTap: toggle,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: 48),
+          child: Row(
+            spacing: 12,
+            children: [
+              SizedBox(
+                width: MediaQuery.textScalerOf(context).scale(20),
+                child: Text('$number', textAlign: TextAlign.end, style: CnsText.trackNumber),
+              ),
+              Expanded(
+                child: Text(
+                  '${track.title}${track.explicit ? ' 🅴' : ''}',
+                  style: on ? CnsText.body.copyWith(color: CnsColors.textMuted) : CnsText.body,
+                ),
+              ),
+              Text(durationLabel(track.duration), style: CnsText.trackNumber),
+              if (toggle != null)
+                Container(
+                  width: 24,
+                  height: 24,
+                  alignment: Alignment.center,
+                  decoration: BoxDecoration(
+                    color: on ? CnsColors.green : null,
+                    borderRadius: BorderRadius.circular(7),
+                    border: on ? null : Border.all(color: CnsColors.border, width: 2),
+                  ),
+                  child: on ? const CnsIcon(CnsGlyph.check, size: 16, color: Colors.white) : null,
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
 }

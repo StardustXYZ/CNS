@@ -2,8 +2,11 @@ import 'package:flutter/material.dart';
 
 import '../data/artists.dart';
 import '../data/deezer.dart';
-import '../data/discografia.dart' show groupReleases;
-import '../data/segnalibro.dart' show queueOf;
+import '../data/discografia.dart';
+import '../data/news.dart';
+import '../data/release_labels.dart';
+import 'novita_page.dart' show NewsScope;
+import '../data/segnalibro.dart' show queueOf, visibleGroups;
 import '../theme.dart';
 import '../widgets/controls.dart';
 import '../widgets/feedback.dart';
@@ -16,6 +19,7 @@ import 'import_page.dart';
 import 'random_pick.dart';
 import 'search_page.dart';
 import 'widgets.dart';
+export '../widgets/artwork.dart' show ArtistPhoto;
 
 /// Gives the pages the account's artists (and rebuilds them when they change).
 class ArtistsScope extends InheritedNotifier<ArtistStore> {
@@ -36,37 +40,6 @@ class DeezerScope extends InheritedWidget {
   bool updateShouldNotify(DeezerScope oldWidget) => api != oldWidget.api;
 }
 
-/// The photo of an artist, round; a microphone while it loads or without a photo.
-class ArtistPhoto extends StatelessWidget {
-  const ArtistPhoto({super.key, required this.url, this.size = 48});
-
-  final String url;
-  final double size;
-
-  @override
-  Widget build(BuildContext context) {
-    final placeholder = Container(
-      width: size,
-      height: size,
-      color: CnsColors.surface2,
-      child: Icon(Icons.mic, size: size * 0.5, color: CnsColors.textMuted),
-    );
-    return ClipOval(
-      child: url.isEmpty
-          ? placeholder
-          : Image.network(
-              url,
-              width: size,
-              height: size,
-              fit: BoxFit.cover,
-              cacheWidth: (size * 3).round(), // small in memory: lists can be long
-              errorBuilder: (_, _, _) => placeholder,
-              loadingBuilder: (_, child, progress) => progress == null ? child : placeholder,
-            ),
-    );
-  }
-}
-
 /// Controllare or Recuperando: the artists in the list, with the buttons to add more.
 class ArtistListPage extends StatelessWidget {
   const ArtistListPage({super.key, required this.lista});
@@ -78,7 +51,7 @@ class ArtistListPage extends StatelessWidget {
     final store = ArtistsScope.of(context);
     final catchUp = lista == Lists.recuperando;
     final list = store.inList(lista);
-    final archived = catchUp ? store.inList(Lists.archivio) : const <SavedArtist>[];
+    final archived = !catchUp && store.state == LoadState.ok ? store.inList(Lists.archivio) : const <SavedArtist>[];
     void add() => Navigator.push(context, MaterialPageRoute(builder: (_) => SearchPage(lista: lista)));
     void importArtists() => Navigator.push(context, MaterialPageRoute(builder: (_) => ImportPage(lista: lista)));
     final empty = store.state == LoadState.ok && list.isEmpty;
@@ -125,84 +98,195 @@ class ArtistListPage extends StatelessWidget {
       status: status,
       children: [
         if (status == null) ...[
-          if (catchUp)
-            Padding(
-              padding: const EdgeInsets.only(bottom: 12),
-              child: FilledButton.tonalIcon(
-                onPressed: () => showRandomPick(context),
-                icon: const Icon(Icons.shuffle),
-                label: const Text('Cosa ascolto adesso?'),
-              ),
-            ),
+          if (catchUp) const _RandomCard() else _LastCheck(count: list.length),
           for (final a in list) ArtistTile(artist: a),
         ],
-        if (archived.isNotEmpty)
-          Theme(
-            data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
-            child: ExpansionTile(
-              tilePadding: EdgeInsets.zero,
-              title: Text('Archivio (${archived.length})', style: CnsText.button),
+        if (archived.isNotEmpty) ...[
+          const SizedBox(height: 12),
+          const Divider(),
+          Disclosure(
+            'Archivio (${archived.length})',
+            style: CnsText.smallButton,
+            detail: 'Niente avvisi per questi artisti.',
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [for (final a in archived) ArtistTile(artist: a)],
             ),
           ),
+        ],
       ],
     );
   }
 }
 
-/// One artist of a list: photo, name, and the note or the fans; in Recuperando, how far the
-/// bookmark is and what comes next (as the web app).
+class _LastCheck extends StatelessWidget {
+  const _LastCheck({required this.count});
+  final int count;
+
+  @override
+  Widget build(BuildContext context) {
+    final news = NewsScope.of(context);
+    final check = news.lastCheck?.toLocal();
+    final countLabel = count == 1 ? '1 artista' : '$count artisti';
+    var when = '';
+    if (check != null) {
+      final label = dateTimeLabel(check);
+      when = isoDay(check) == isoDay(news.today) ? 'oggi ${label.substring(11)}' : 'il $label';
+    }
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 10),
+      child: Row(
+        spacing: 8,
+        children: [
+          if (check != null)
+            Container(
+              width: 8,
+              height: 8,
+              decoration: const BoxDecoration(shape: BoxShape.circle, color: CnsColors.accent),
+            ),
+          Expanded(
+            child: Text(check == null ? countLabel : '$countLabel · ultimo controllo $when', style: CnsText.caption),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _RandomCard extends StatelessWidget {
+  const _RandomCard();
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.only(bottom: 10),
+    child: Semantics(
+      button: true,
+      child: InkWell(
+        onTap: () => showRandomPick(context),
+        child: CnsCard(
+          padding: 14,
+          child: Row(
+            spacing: 14,
+            children: [
+              Container(
+                width: 48,
+                height: 48,
+                alignment: Alignment.center,
+                decoration: BoxDecoration(color: CnsColors.green, borderRadius: BorderRadius.circular(14)),
+                child: const CnsIcon(CnsGlyph.shuffle, size: 24, color: Colors.white),
+              ),
+              const Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  spacing: 4,
+                  children: [
+                    Text('Cosa ascolto adesso?', style: CnsText.toolbar),
+                    Text('Un’uscita a caso tra quelle che ti mancano', style: CnsText.detail),
+                  ],
+                ),
+              ),
+              const CnsIcon(CnsGlyph.next, color: CnsColors.textMuted),
+            ],
+          ),
+        ),
+      ),
+    ),
+  );
+}
+
 class ArtistTile extends StatelessWidget {
   const ArtistTile({super.key, required this.artist});
-
   final SavedArtist artist;
 
   @override
   Widget build(BuildContext context) {
-    var detail = artist.nota.isNotEmpty ? artist.nota : (artist.fan > 0 ? fansLabel(artist.fan) : '');
-    double? progress;
-    if (artist.lista == Lists.recuperando) {
-      final entry = DiscographyScope.of(context).ensure(artist.id);
-      if (entry.state == LoadState.ok) {
-        final queue = queueOf(groupReleases(entry.releases, artist.nome), artist.fatte, artist.tipiRecupero);
-        if (queue.finished) {
-          detail = 'Discografia finita 🎉';
-        } else if (queue.next != null) {
-          detail = '${queue.done} di ${queue.total} · prossima: ${queue.next!.main.title}';
-          progress = queue.percent / 100;
-        }
+    final a = artist;
+    final catchUp = a.lista == Lists.recuperando;
+    final watched = a.lista == Lists.controllare;
+    final news = NewsScope.of(context);
+    final items = watched ? artistNews(a, news) : <NewsItem>[];
+    final entry = DiscographyScope.of(context).ensure(a.id);
+    final groups = groupReleases(entry.releases, a.nome);
+    final marks = a.fatte;
+    final queue = watched || entry.state != LoadState.ok ? null : queueOf(groups, marks, a.tipiRecupero);
+    var detail = a.nota.isNotEmpty ? a.nota : (a.fan > 0 ? fansLabel(a.fan) : '');
+    if (watched && a.nota.isEmpty) {
+      final last = arrange(visibleGroups(groups, marks)).firstOrNull;
+      final latest = (items..sort((x, y) => y.data.compareTo(x.data))).firstOrNull;
+      final fromNews = latest != null && (last == null || latest.data.compareTo(last.date) >= 0);
+      final title = fromNews ? latest.titolo : last?.main.title;
+      final date = fromNews ? latest.data : last?.date;
+      if (title != null) {
+        final when = date == null || date.isEmpty ? '' : ' · ${releaseDate(date, today: news.today)}';
+        detail = 'Ultima uscita: $title$when';
+      }
+    } else if (queue != null) {
+      if (queue.finished) {
+        detail = 'Discografia finita';
+      } else if (queue.total > 0) {
+        if (!catchUp) detail = '${queue.listenedCount} di ${queue.total} ascoltate';
+      } else if (groups.isNotEmpty) {
+        detail = 'Niente da recuperare';
       }
     }
-    return Card(
-      margin: const EdgeInsets.only(bottom: 8),
-      color: CnsColors.surface,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(10),
-        side: const BorderSide(color: CnsColors.border),
-      ),
-      child: ListTile(
-        leading: ArtistPhoto(url: artist.foto),
-        title: Text(artist.nome, style: const TextStyle(fontWeight: FontWeight.w600)),
-        subtitle: detail.isEmpty
-            ? null
-            : Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    detail,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(color: CnsColors.textMuted),
-                  ),
-                  if (progress != null)
-                    Padding(
-                      padding: const EdgeInsets.only(top: 4),
-                      child: BookmarkBar(value: progress, height: 4),
+    final progress = catchUp && queue != null && queue.total > 0;
+    final next = progress ? queue.next : null;
+    return Semantics(
+      button: true,
+      child: InkWell(
+        onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => ArtistPage(artistId: a.id))),
+        child: Padding(
+          padding: EdgeInsets.symmetric(vertical: catchUp ? 12 : 10),
+          child: Row(
+            crossAxisAlignment: catchUp ? CrossAxisAlignment.start : CrossAxisAlignment.center,
+            spacing: 12,
+            children: [
+              ArtistPhoto(url: a.foto, name: a.nome),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  spacing: 4,
+                  children: [
+                    Row(
+                      spacing: 6,
+                      children: [
+                        Expanded(child: Text(a.nome, style: CnsText.artist)),
+                        if (progress)
+                          Text(
+                            '${queue.done}/${queue.total}',
+                            style: CnsText.button.copyWith(color: CnsColors.textMuted),
+                          ),
+                      ],
                     ),
-                ],
+                    if (progress) BookmarkBar(value: queue.done / queue.total, height: 4),
+                    if (next != null)
+                      Text.rich(
+                        TextSpan(
+                          text: 'Prossima: ',
+                          children: [
+                            TextSpan(
+                              text:
+                                  '${next.main.title}${next.date.isEmpty ? '' : ' · ${releaseDate(next.date, yearOnly: true)}'}',
+                              style: const TextStyle(color: CnsColors.text),
+                            ),
+                          ],
+                        ),
+                        style: CnsText.detail,
+                      )
+                    else if (detail.isNotEmpty)
+                      Text(
+                        detail,
+                        style: (watched ? CnsText.caption : CnsText.detail).copyWith(
+                          fontStyle: a.nota.isNotEmpty && detail == a.nota ? FontStyle.italic : null,
+                        ),
+                      ),
+                  ],
+                ),
               ),
-        trailing: const Icon(Icons.chevron_right, color: CnsColors.textMuted),
-        onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => ArtistPage(artistId: artist.id))),
+              if (items.any(news.isUnseen)) const StatusTag('Nuova'),
+              if (!catchUp) const CnsIcon(CnsGlyph.next, color: CnsColors.faint),
+            ],
+          ),
+        ),
       ),
     );
   }

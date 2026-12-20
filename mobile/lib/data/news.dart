@@ -58,6 +58,7 @@ abstract class NewsBackend {
   bool get synced;
 
   /// The most recent Novità first (at most 200, as the web app).
+  Stream<DateTime?> watchLastCheck();
   Stream<List<NewsItem>> watchNovita(String uid);
   Stream<List<NewsItem>> watchAnteprime(String uid);
   Future<void> removeNovita(String uid, List<String> ids);
@@ -136,6 +137,8 @@ class NewsStore extends ChangeNotifier {
   final SeenStore _seen;
   final DateTime Function() _now;
   StreamSubscription<List<NewsItem>>? _novitaSub, _anteprimeSub;
+  StreamSubscription<DateTime?>? _checkSub;
+  DateTime? lastCheck;
   String? _uid;
   int _lastSeen = 0;
   bool _disposed = false;
@@ -156,8 +159,10 @@ class NewsStore extends ChangeNotifier {
     if (uid == _uid && !retry) return;
     _novitaSub?.cancel();
     _anteprimeSub?.cancel();
+    _checkSub?.cancel();
     _uid = uid;
     if (!retry) {
+      lastCheck = null;
       novita = const [];
       anteprime = const [];
     }
@@ -171,6 +176,10 @@ class NewsStore extends ChangeNotifier {
         _changed();
       }
 
+      _checkSub = _backend.watchLastCheck().listen((check) {
+        lastCheck = check;
+        _changed();
+      }, onError: (Object err) => debugPrint('Ultimo controllo non letto: $err'));
       _novitaSub = _backend.watchNovita(uid).listen((list) {
         novita = list;
         state = LoadState.ok;
@@ -198,7 +207,9 @@ class NewsStore extends ChangeNotifier {
   DateTime get today => _now();
 
   /// How many Novità arrived since the page was last opened on this phone.
-  int get unseen => novita.where((n) => (n.notificata?.millisecondsSinceEpoch ?? 0) > _lastSeen).length;
+  int get unseen => novita.where(isUnseen).length;
+
+  bool isUnseen(NewsItem item) => (item.notificata?.millisecondsSinceEpoch ?? 0) > _lastSeen;
 
   /// The Novità page is open: the number on the menu goes away.
   void markSeen() {
@@ -234,6 +245,7 @@ class NewsStore extends ChangeNotifier {
     _account.removeListener(_follow);
     _novitaSub?.cancel();
     _anteprimeSub?.cancel();
+    _checkSub?.cancel();
     super.dispose();
   }
 }

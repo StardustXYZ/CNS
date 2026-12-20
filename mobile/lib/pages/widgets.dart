@@ -2,6 +2,9 @@ import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../data/discography_store.dart';
+import '../widgets/controls.dart';
+import '../widgets/icons.dart';
+export '../widgets/artwork.dart';
 import '../theme.dart';
 import '../widgets/feedback.dart' show say;
 export '../widgets/vinyl.dart' show BookmarkBar;
@@ -24,41 +27,31 @@ bool isWebLink(String url) {
 
 /// Opens a link in its app (Spotify, Deezer) or in the browser.
 Future<void> openLink(BuildContext context, String url) async {
-  final ok = isWebLink(url) &&
+  final ok =
+      isWebLink(url) &&
       await launchUrl(Uri.parse(url.trim()), mode: LaunchMode.externalApplication).catchError((_) => false);
   if (!ok && context.mounted) say(context, 'Non riesco ad aprire il link.');
 }
 
-/// The cover of a release, square with round corners; a disc while it loads or without one.
-class ReleaseCover extends StatelessWidget {
-  const ReleaseCover({super.key, required this.url, this.size = 56});
-
-  final String url;
-  final double size;
+class MusicLinks extends StatelessWidget {
+  const MusicLinks({super.key, required this.spotify, required this.deezer});
+  final String spotify, deezer;
 
   @override
-  Widget build(BuildContext context) {
-    final placeholder = Container(
-      width: size,
-      height: size,
-      color: CnsColors.surface2,
-      child: Icon(Icons.album, size: size * 0.5, color: CnsColors.textMuted),
-    );
-    return ClipRRect(
-      borderRadius: BorderRadius.circular(6),
-      child: url.isEmpty
-          ? placeholder
-          : Image.network(
-              url,
-              width: size,
-              height: size,
-              fit: BoxFit.cover,
-              cacheWidth: (size * 3).round(),
-              errorBuilder: (_, _, _) => placeholder,
-              loadingBuilder: (_, child, progress) => progress == null ? child : placeholder,
-            ),
-    );
-  }
+  Widget build(BuildContext context) => Wrap(
+    spacing: 8,
+    children: [
+      for (final (name, url) in [('Spotify', spotify), ('Deezer', deezer)])
+        if (isWebLink(url))
+          CnsButton(
+            name,
+            glyph: CnsGlyph.external,
+            tone: ButtonTone.secondary,
+            compact: true,
+            onPressed: () => openLink(context, url),
+          ),
+    ],
+  );
 }
 
 /// A heading of the artist page, as the h2 of the web app.
@@ -69,9 +62,9 @@ class SectionTitle extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Padding(
-        padding: const EdgeInsets.only(top: 20, bottom: 8),
-        child: Text(text, style: CnsText.section),
-      );
+    padding: const EdgeInsets.only(top: 20, bottom: 8),
+    child: Text(text, style: CnsText.section),
+  );
 }
 
 /// "15/11/2026 alle 16:05".

@@ -17,6 +17,12 @@ class FirebaseNewsBackend implements NewsBackend {
   static DateTime? _time(Object? value) => value is Timestamp ? value.toDate() : null;
 
   @override
+  Stream<DateTime?> watchLastCheck() => _db.doc('stato/github').snapshots().map((snap) {
+    final data = snap.data();
+    return data?['origine'] == 'controllo' ? _time(data?['ultimo_contatto']) : null;
+  });
+
+  @override
   Stream<List<NewsItem>> watchNovita(String uid) {
     _newsSynced = false;
     return _db.collection('utenti/$uid/novita').orderBy('notificata', descending: true).limit(_shown)

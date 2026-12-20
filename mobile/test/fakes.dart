@@ -148,6 +148,9 @@ class FakeDeezer implements DeezerApi {
 
 /// Novità and In arrivo in memory, with live updates.
 class FakeNewsBackend implements NewsBackend {
+  DateTime? lastCheck;
+  @override
+  Stream<DateTime?> watchLastCheck() => Stream.value(lastCheck);
   bool offline = false;
   @override
   bool synced = true;

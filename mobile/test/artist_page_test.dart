@@ -27,7 +27,7 @@ void main() {
     await tester.pumpWidget(app.widget);
     await tester.tap(find.text('Accedi con Google'));
     await tester.pumpAndSettle();
-    if (lista != Lists.controllare) {
+    if (lista == Lists.recuperando) {
       await tester.tap(find.descendant(of: find.byType(CnsMenu), matching: find.text('Recuperando')));
       await tester.pumpAndSettle();
     }
@@ -82,19 +82,20 @@ void main() {
     });
     await tester.tap(find.byTooltip('Indietro'));
     await tester.pumpAndSettle();
-    expect(find.text('1 di 3 · prossima: Legends Never Die'), findsOneWidget);
+    expect(find.text('1/3'), findsOneWidget);
+    expect(find.text('Prossima: Legends Never Die · 2017'), findsOneWidget);
     expect(app.deezer.discographyCalls, ['80']); // una sola volta: poi la copia
   });
 
   testWidgets('segnalibro: Ascoltato, Salta, Annulla e la fine della discografia', (tester) async {
     final app = await openArtist(tester, Lists.recuperando);
     expect(find.text('Prossima da ascoltare'), findsOneWidget);
-    expect(find.text('0 di 3 (0%) · ascoltate 0, saltate 0'), findsOneWidget); // la raccolta e il remix non contano
+    expect(find.bySemanticsLabel('0 di 3 (0%) · ascoltate 0, saltate 0'), findsOneWidget); // la raccolta e il remix non contano
 
     await tester.tap(find.text('Ascoltato'));
     await tester.pumpAndSettle();
     expect(fatte(app)['single|warriors']!.state, listened);
-    expect(find.text('1 di 3 (33%) · ascoltate 1, saltate 0'), findsOneWidget);
+    expect(find.bySemanticsLabel('1 di 3 (33%) · ascoltate 1, saltate 0'), findsOneWidget);
 
     await tester.tap(find.widgetWithText(OutlinedButton, 'Salta'));
     await tester.pumpAndSettle();
@@ -109,40 +110,33 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('Ascoltato'));
     await tester.pumpAndSettle();
-    expect(find.text('Hai finito la discografia di League of Legends 🎉'), findsOneWidget);
+    expect(find.text('Hai ascoltato tutte e 3 le uscite scelte. Cosa ne facciamo?'), findsOneWidget);
+    expect(find.text('Sposta in Controllare'), findsOneWidget);
+    expect(find.text('Archivia'), findsOneWidget);
     await tester.tap(find.text('Tieni qui'));
     await tester.pumpAndSettle();
     expect(app.artistsBackend.saved('capo', '80')!.fineTenuta, isTrue);
-    expect(find.text('Discografia finita 🎉'), findsOneWidget);
+    expect(find.text('Discografia finita'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 
   testWidgets('«Arrivato qui» nella discografia, e «annulla» su una sola uscita', (tester) async {
     final app = await openArtist(tester, Lists.recuperando);
-    // The «Arrivato qui» of the row of Legends Never Die (the rows above may not be built)
-    final row = find.ancestor(
-      of: find.text('Legends Never Die'),
-      matching: find.byWidgetPredicate((w) => w is Container && w.decoration is BoxDecoration
-          && (w.decoration as BoxDecoration).border != null),
-    );
-    await tester.scrollUntilVisible(find.text('Legends Never Die'), 300, scrollable: find.byType(Scrollable).first);
-    final upTo = find.descendant(of: row.first, matching: find.text('Arrivato qui'));
-    await tester.ensureVisible(upTo);
+    final menu = find.byTooltip('Opzioni di Legends Never Die');
+    await tester.scrollUntilVisible(menu, 300, scrollable: find.byType(Scrollable).first);
     await tester.pumpAndSettle();
-    await tester.tap(upTo); // also Warriors, before it
+    await tester.tap(menu);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Arrivato qui'));
     await tester.pumpAndSettle();
     expect(fatte(app).keys.toSet(), {'single|warriors', 'single|legends never die'});
-    // The «annulla» of the row of Warriors
-    final warriorsRow = find.ancestor(
-      of: find.text('Warriors'),
-      matching: find.byWidgetPredicate((w) => w is Container && w.decoration is BoxDecoration
-          && (w.decoration as BoxDecoration).border != null),
-    );
-    await tester.scrollUntilVisible(find.text('Warriors'), -300, scrollable: find.byType(Scrollable).first);
-    final undo = find.descendant(of: warriorsRow.first, matching: find.text('annulla'));
-    await tester.ensureVisible(undo);
+    final undo = find.byTooltip('Opzioni di Warriors');
+    await tester.scrollUntilVisible(undo, -300, scrollable: find.byType(Scrollable).first);
     await tester.pumpAndSettle();
     await tester.tap(undo);
+    await tester.pumpAndSettle();
+    expect(find.text('Arrivato qui'), findsNothing);
+    await tester.tap(find.text('Annulla ascolto'));
     await tester.pumpAndSettle();
     expect(fatte(app).keys, ['single|legends never die']);
   });
@@ -180,6 +174,8 @@ void main() {
 
   testWidgets('la nota si salva quando si esce dalla casella', (tester) async {
     final app = await openArtist(tester, Lists.controllare);
+    await tester.scrollUntilVisible(find.byType(TextField),300,scrollable:find.byType(Scrollable).first);
+    await tester.pumpAndSettle();
     await tester.enterText(find.byType(TextField), '  aspetto il nuovo album ');
     FocusManager.instance.primaryFocus?.unfocus();
     await tester.pumpAndSettle();
@@ -230,6 +226,6 @@ void main() {
     app.discos.ensure('80');
     await tester.pumpAndSettle();
     expect(find.text('Tutte 4'), findsOneWidget);
-    expect(find.text('Deezer non risponde: è la copia salvata'), findsOneWidget);
+    expect(find.text('Deezer non risponde: questa è la copia del 15/11/2026 alle 16:00.'), findsOneWidget);
   });
 }

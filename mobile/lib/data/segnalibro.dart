@@ -1,14 +1,11 @@
-// The bookmark of Recuperando: which releases of an artist were listened to or skipped.
-// Saved in the artist's document as "fatte": { <release key>: { s: "a" | "s", t: time } }
-// ("a" = ascoltato, "s" = saltato), the same as web/segnalibro.js, so the web app and the
-// Android app share it. The key is the one of the merged release (discografia.dart), so a
-// new remix of a release already listened to does not come back in the queue.
-
+// One mark per merged release in "fatte": a (listened), s (skipped) or n (namesake).
+// The key is shared with the web app. Versions follow their original.
 import 'deezer.dart' show normalize;
 import 'discografia.dart';
 
 const listened = 'a';
 const skipped = 's';
+const notMine = 'n';
 
 /// What a discography to catch up holds by default: compilations are left out.
 const defaultKinds = ['album', 'ep', 'single', 'featuring'];
@@ -22,7 +19,7 @@ class Mark {
     if (value is! Map) return null;
     final s = value['s'];
     final t = value['t'];
-    if (s != listened && s != skipped) return null;
+    if (s != listened && s != skipped && s != notMine) return null;
     return Mark(s as String, t is num ? t.toInt() : 0);
   }
 
@@ -50,11 +47,14 @@ class BookmarkQueue {
   int get percent => total == 0 ? 0 : (done * 100 / total).round();
 }
 
+List<ReleaseGroup> visibleGroups(List<ReleaseGroup> groups, Fatte fatte) =>
+    groups.where((g) => fatte[g.key]?.state != notMine).toList();
+
 BookmarkQueue queueOf(List<ReleaseGroup> groups, [Fatte fatte = const {}, List<String> chosen = defaultKinds]) {
   if (fatte.keys.any((key) => key.codeUnits.any((c) => c >= 128))) {
     fatte = fatteFromJson(fatteToJson(fatte));
   }
-  final all = arrange(groups.where((g) => chosen.contains(g.kind)).toList(), oldestFirst: true);
+  final all = arrange(visibleGroups(groups, fatte).where((g) => chosen.contains(g.kind)).toList(), oldestFirst: true);
   return BookmarkQueue._(
     all,
     all.where((g) => !fatte.containsKey(g.key)).toList(),
@@ -83,6 +83,7 @@ Fatte markUpTo(List<ReleaseGroup> queueAll, String key, Fatte fatte, int now) {
 (Fatte, String?) undoLast(Fatte fatte) {
   String? lastKey;
   for (final entry in fatte.entries) {
+    if (entry.value.state == notMine) continue;
     if (lastKey == null || entry.value.time >= fatte[lastKey]!.time) lastKey = entry.key;
   }
   if (lastKey == null) return (fatte, null);
@@ -154,6 +155,7 @@ Map<String, dynamic> canzoniToJson(Canzoni canzoni) => {for (final e in canzoni.
   List<String> allSongs,
   int now,
 ) {
+  if (fatte[releaseKey]?.state == notMine) return (canzoni, fatte);
   final ticks = {...?canzoni[releaseKey]};
   final nextFatte = {...fatte};
   if (ticks.containsKey(songKey)) {

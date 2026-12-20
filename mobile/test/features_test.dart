@@ -48,9 +48,11 @@ void main() {
     final app = await open(tester);
     await openArtist(tester);
     await tester.scrollUntilVisible(find.text('Arcane League of Legends'), 300, scrollable: pageScroll());
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Arcane League of Legends'));
     await tester.pumpAndSettle();
-    expect(find.text('3 canzoni · 10 min · ascoltate 0'), findsOneWidget);
+    expect(find.text('0 di 3 canzoni'), findsOneWidget);
+    expect(find.text('10 min'), findsOneWidget);
     expect(find.text('Disco 2'), findsOneWidget);
     expect(find.text('2:53'), findsOneWidget);
 
@@ -61,7 +63,8 @@ void main() {
     final saved = app.artistsBackend.saved('capo', '80')!;
     expect(saved.canzoni['album|arcane league of legends']!.keys.toSet(), {'enemy', 'playground', 'paint the town blue'});
     expect(saved.fatte['album|arcane league of legends']!.state, listened); // tutte spuntate: ascoltato
-    expect(find.text('3 canzoni · 10 min · ascoltate 3'), findsOneWidget);
+    expect(find.text('3 di 3 canzoni'), findsOneWidget);
+    expect(find.text('10 min'), findsOneWidget);
 
     await tester.tap(find.text('Enemy'));
     await tester.pumpAndSettle();
@@ -73,9 +76,10 @@ void main() {
     await open(tester, lista: Lists.controllare);
     await openArtist(tester);
     await tester.scrollUntilVisible(find.text('Arcane League of Legends'), 300, scrollable: pageScroll());
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Arcane League of Legends'));
     await tester.pumpAndSettle();
-    expect(find.byType(Checkbox), findsNothing);
+    expect(find.byWidgetPredicate((w) => w is Semantics && w.properties.checked!=null), findsNothing);
     expect(find.text('3 canzoni · 10 min'), findsOneWidget);
   });
 
@@ -83,9 +87,10 @@ void main() {
     final app = await open(tester);
     await openArtist(tester);
     await tester.scrollUntilVisible(find.text('Arcane League of Legends'), 300, scrollable: pageScroll());
-    await tester.ensureVisible(find.text('✓ Ascoltato').last);
     await tester.pumpAndSettle();
-    await tester.tap(find.text('✓ Ascoltato').last); // l'album, l'ultima della coda
+    await tester.tap(find.byTooltip('Opzioni di Arcane League of Legends'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Ascoltato').hitTestable());
     await tester.pumpAndSettle();
     expect(app.artistsBackend.saved('capo', '80')!.fatte.keys, ['album|arcane league of legends']);
   });
@@ -110,16 +115,16 @@ void main() {
     final app = await open(tester);
     await tester.tap(find.text('Cosa ascolto adesso?'));
     await tester.pumpAndSettle();
-    expect(find.text('Scelta tra 3 uscite da ascoltare.'), findsOneWidget);
+    expect(find.text('Scelta tra 3 uscite che ti mancano'), findsOneWidget);
 
     await tester.tap(find.text('Solo album ed EP'));
     await tester.pumpAndSettle();
     expect(find.text('Arcane League of Legends'), findsOneWidget);
-    expect(find.text('Scelta tra 1 uscita da ascoltare.'), findsOneWidget);
+    expect(find.text('Scelta tra 1 uscita che ti manca'), findsOneWidget);
     await tester.tap(find.text('Ascoltato'));
     await tester.pumpAndSettle();
     expect(app.artistsBackend.saved('capo', '80')!.fatte['album|arcane league of legends']!.state, listened);
-    expect(find.text('Hai ascoltato tutto quello che c’è da recuperare 🎉'), findsOneWidget);
+    expect(find.text('Non ci sono album o EP da ascoltare.'), findsOneWidget);
 
     await tester.tap(find.text('Solo album ed EP'));
     await tester.pumpAndSettle();

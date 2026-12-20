@@ -8,27 +8,39 @@ import '../data/discography_store.dart';
 import '../data/segnalibro.dart';
 import '../theme.dart';
 import '../widgets/feedback.dart';
-import 'account_pages.dart' show attempt;
+import '../data/release_labels.dart';
+import '../widgets/controls.dart';
+import '../widgets/icons.dart';
+import 'bookmark.dart';
 import 'artist_page.dart';
 import 'list_pages.dart' show ArtistsScope;
 import 'widgets.dart';
 
 /// One release still to listen to, of one artist in Recuperando.
 class Pick {
-  const Pick(this.artist, this.group);
+  const Pick(this.artist, this.group, this.position, this.total);
 
+  final int position, total;
   final SavedArtist artist;
   final ReleaseGroup group;
 }
 
 /// Every release not done yet in the queues of the artists in Recuperando (only the ones
 /// whose discography is already on the phone); with [onlyAlbums], albums and EPs only.
-List<Pick> candidates(List<SavedArtist> recuperando, DiscographyStore discos, {bool onlyAlbums = false}) => [
-  for (final a in recuperando)
-    if (discos.entry(a.id).state == LoadState.ok)
-      for (final g in queueOf(groupReleases(discos.entry(a.id).releases, a.nome), a.fatte, a.tipiRecupero).pending)
-        if (!onlyAlbums || g.kind == 'album' || g.kind == 'ep') Pick(a, g),
-];
+List<Pick> candidates(List<SavedArtist> recuperando, DiscographyStore discos, {bool onlyAlbums = false}) {
+  final picks = <Pick>[];
+  for (final a in recuperando) {
+    final entry = discos.entry(a.id);
+    if (entry.state != LoadState.ok) continue;
+    final marks = a.fatte;
+    final queue = queueOf(groupReleases(entry.releases, a.nome), marks, a.tipiRecupero);
+    for (final (index, g) in queue.all.indexed) {
+      if (marks.containsKey(g.key)) continue;
+      if (!onlyAlbums || g.kind == 'album' || g.kind == 'ep') picks.add(Pick(a, g, index + 1, queue.total));
+    }
+  }
+  return picks;
+}
 
 /// "Cosa ascolto adesso?": a release chosen at random among the ones still to listen to.
 Future<void> showRandomPick(BuildContext context, {Random? random, int Function()? now}) =>
@@ -67,106 +79,124 @@ class _RandomPickState extends State<_RandomPick> {
     }
     final all = candidates(recuperando, discos, onlyAlbums: _onlyAlbums);
     // The pick is kept until "Un'altra"; if it was just marked, or the filter excludes it, a new one
-    final current = _pick;
-    final stillThere =
-        current != null && all.any((p) => p.artist.id == current.artist.id && p.group.key == current.group.key);
-    if (!stillThere) _choose(all);
+    _pick = all.where((p) => '${p.artist.id}/${p.group.key}' == _lastKey).firstOrNull;
+    if (_pick == null) _choose(all);
     final pick = _pick;
-    final loading = recuperando.any(
-      (a) => discos.entry(a.id).state != LoadState.ok && discos.entry(a.id).state != LoadState.error,
-    );
+    final loading = recuperando.any((a) => discos.entry(a.id).loading);
+    final errors = recuperando.where((a) => discos.entry(a.id).state == LoadState.error);
 
     return Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         const Text('Cosa ascolto adesso?', style: CnsText.dialog),
-        SwitchListTile(
-          contentPadding: EdgeInsets.zero,
+        const SizedBox(height: 12),
+        CnsSwitch(
+          'Solo album ed EP',
           value: _onlyAlbums,
           onChanged: (v) => setState(() {
             _onlyAlbums = v;
-            _pick = null;
+            _lastKey = null;
           }),
-          title: const Text('Solo album ed EP', style: TextStyle(fontSize: 14)),
         ),
-        if (pick == null)
-          Padding(
-            padding: const EdgeInsets.symmetric(vertical: 24),
-            child: Text(
+        const SizedBox(height: 20),
+        if (pick == null) ...[
+          if (!loading && errors.isNotEmpty)
+            RetryCard(
+              title: 'Discografie non caricate',
+              detail: 'Deezer non risponde. Riprova tra qualche minuto.',
+              onRetry: () {
+                for (final a in errors) {
+                  discos.ensure(a.id, force: true);
+                }
+              },
+            )
+          else
+            Text(
               loading
                   ? 'Carico le discografie da Deezer…'
                   : recuperando.isEmpty
                   ? 'Nessun artista in Recuperando.'
-                  : 'Hai ascoltato tutto quello che c’è da recuperare 🎉',
+                  : _onlyAlbums
+                  ? 'Non ci sono album o EP da ascoltare.'
+                  : 'Nessuna uscita da recuperare.',
               textAlign: TextAlign.center,
-              style: const TextStyle(color: CnsColors.textMuted),
+              style: CnsText.subtitle,
             ),
-          )
-        else ...[
-          const SizedBox(height: 8),
-          Center(child: ReleaseCover(url: pick.group.main.cover, size: 160)),
-          const SizedBox(height: 12),
-          Text(
-            pick.group.main.title,
-            textAlign: TextAlign.center,
-            style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700),
-          ),
-          Text(
-            pick.artist.nome,
-            textAlign: TextAlign.center,
-            style: const TextStyle(color: CnsColors.accent),
-          ),
-          Text(
-            '${kinds[pick.group.kind]!.label} · ${dateLabel(pick.group.date)}',
-            textAlign: TextAlign.center,
-            style: const TextStyle(fontSize: 12, color: CnsColors.textMuted),
+        ] else ...[
+          Center(
+            child: ReleaseCover(url: pick.group.main.cover, kind: pick.group.kind, size: 182),
           ),
           const SizedBox(height: 14),
-          FilledButton.icon(
-            onPressed: () => openLink(context, spotifySearchUrl(pick.artist.nome, pick.group.main.title)),
-            icon: const Icon(Icons.play_arrow),
-            label: const Text('Apri su Spotify'),
-          ),
-          const SizedBox(height: 8),
-          Row(
+          Wrap(
+            alignment: WrapAlignment.center,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            spacing: 6,
             children: [
-              Expanded(
-                child: OutlinedButton.icon(
-                  onPressed: () async {
-                    final now = widget.now?.call() ?? DateTime.now().millisecondsSinceEpoch;
-                    final fatte = mark(pick.artist.fatte, pick.group.key, listened, now);
-                    if (await attempt(context, () => store.updateProgress(pick.artist, {'fatte': fatte})) &&
-                        context.mounted) {
-                      say(context, '${pick.group.main.title} segnata come ascoltata.');
-                    }
-                  },
-                  icon: const Icon(Icons.check),
-                  label: const Text('Ascoltato'),
-                ),
-              ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: OutlinedButton.icon(
-                  onPressed: all.length > 1 ? () => setState(() => _choose(all)) : null,
-                  icon: const Icon(Icons.shuffle),
-                  label: const Text('Un’altra'),
-                ),
-              ),
+              ReleaseTag(pick.group.kind, compact: true),
+              Text(releaseDate(pick.group.date, yearOnly: true), style: CnsText.caption),
             ],
           ),
-          TextButton(
-            onPressed: () {
-              final navigator = Navigator.of(context);
-              navigator.pop();
-              navigator.push(MaterialPageRoute(builder: (_) => ArtistPage(artistId: pick.artist.id)));
-            },
-            child: Text('Apri ${pick.artist.nome}'),
+          const SizedBox(height: 10),
+          Text(pick.group.main.title, textAlign: TextAlign.center, style: CnsText.pick),
+          Tooltip(
+            message: 'Apri ${pick.artist.nome}',
+            child: InkWell(
+              onTap: () {
+                final navigator = Navigator.of(context);
+                navigator.pop();
+                navigator.push(MaterialPageRoute(builder: (_) => ArtistPage(artistId: pick.artist.id)));
+              },
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(minHeight: 48),
+                child: Center(
+                  child: Text(
+                    '${pick.artist.nome} · ${pick.position}ª di ${pick.total} nel segnalibro',
+                    style: CnsText.subtitle,
+                    textAlign: TextAlign.center,
+                  ),
+                ),
+              ),
+            ),
           ),
+          const SizedBox(height: 4),
+          CnsButton(
+            'Apri su Spotify',
+            glyph: CnsGlyph.external,
+            onPressed: () => openLink(context, spotifySearchUrl(pick.artist.nome, pick.group.main.title)),
+          ),
+          const SizedBox(height: 14),
+          ActionPair(
+            CnsButton(
+              'Ascoltato',
+              glyph: CnsGlyph.check,
+              tone: ButtonTone.secondary,
+              onPressed: () async {
+                final now = widget.now?.call() ?? DateTime.now().millisecondsSinceEpoch;
+                final marks = mark(pick.artist.fatte, pick.group.key, listened, now);
+                if (!await saveBookmark(context, pick.artist, marks) || !context.mounted) return;
+                final a = store.byId(pick.artist.id);
+                if (a == null || a.lista != Lists.recuperando) return;
+                final groups = groupReleases(discos.entry(a.id).releases, a.nome);
+                if (!a.fineTenuta && queueOf(groups, marks, a.tipiRecupero).finished) {
+                  showFinished(context, a.id);
+                } else {
+                  say(context, '${pick.group.main.title} segnata come ascoltata.');
+                }
+              },
+            ),
+            CnsButton(
+              'Un’altra',
+              glyph: CnsGlyph.shuffle,
+              tone: ButtonTone.secondary,
+              onPressed: all.length > 1 ? () => setState(() => _choose(all)) : null,
+            ),
+          ),
+          const SizedBox(height: 14),
           Text(
-            'Scelta tra ${all.length} ${all.length == 1 ? 'uscita' : 'uscite'} da ascoltare.',
+            all.length == 1 ? 'Scelta tra 1 uscita che ti manca' : 'Scelta tra ${all.length} uscite che ti mancano',
             textAlign: TextAlign.center,
-            style: const TextStyle(fontSize: 11, color: CnsColors.textMuted),
+            style: CnsText.finePrint,
           ),
         ],
       ],

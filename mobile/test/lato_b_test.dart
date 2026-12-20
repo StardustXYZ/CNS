@@ -263,7 +263,7 @@ void main() {
     await tap(tester, find.byTooltip('Indietro'));
     await tap(tester, find.bySemanticsLabel('Recuperando, 1'));
     await tap(tester, find.text('Cosa ascolto adesso?'));
-    await tap(tester, find.text('Apri Artista con nome lungo'));
+    await tap(tester, find.byTooltip('Apri Artista con nome lungo'));
     await tester.scrollUntilVisible(find.text('Togli dalle liste'), 300, scrollable: find.byType(Scrollable).first);
     await tap(tester, find.text('Togli dalle liste'));
     await tap(tester, find.text('Annulla'));

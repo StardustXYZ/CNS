@@ -6,9 +6,10 @@ import 'icons.dart';
 import 'vinyl.dart';
 
 class CnsCard extends StatelessWidget {
-  const CnsCard({super.key, required this.child, this.border = CnsColors.border});
+  const CnsCard({super.key, required this.child, this.border = CnsColors.border, this.padding=16});
   final Widget child;
   final Color border;
+  final double padding;
 
   @override
   Widget build(BuildContext context) => Container(
@@ -17,7 +18,7 @@ class CnsCard extends StatelessWidget {
       borderRadius: BorderRadius.circular(16),
       border: Border.all(color: border),
     ),
-    padding: const EdgeInsets.all(16),
+    padding: EdgeInsets.all(padding),
     child: child,
   );
 }
@@ -95,12 +96,14 @@ class CnsDialog extends StatelessWidget {
     required this.confirm,
     required this.onConfirm,
     this.danger = false,
+    this.titleStyle = CnsText.dialog,
   });
 
   final String title, confirm;
   final Widget content;
   final VoidCallback onConfirm;
   final bool danger;
+  final TextStyle titleStyle;
 
   @override
   Widget build(BuildContext context) => Dialog(
@@ -113,7 +116,7 @@ class CnsDialog extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           spacing: 14,
           children: [
-            Semantics(namesRoute: true, header: true, child: Text(title, style: CnsText.dialog)),
+            Semantics(namesRoute: true, header: true, child: Text(title, style: titleStyle)),
             DefaultTextStyle.merge(style: CnsText.body.copyWith(height: 1.5), child: content),
             ActionPair(
               CnsButton('Annulla', tone: ButtonTone.secondary, onPressed: () => Navigator.pop(context)),
@@ -132,6 +135,7 @@ Future<bool> confirmAction(
   required String message,
   required String confirm,
   bool danger = false,
+  TextStyle titleStyle = CnsText.dialog,
 }) async =>
     await showDialog<bool>(
       context: context,
@@ -141,6 +145,7 @@ Future<bool> confirmAction(
         content: Text(message),
         confirm: confirm,
         danger: danger,
+        titleStyle: titleStyle,
         onConfirm: () => Navigator.pop(dialog, true),
       ),
     ) ??

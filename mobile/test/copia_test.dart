@@ -38,6 +38,19 @@ void main() {
   final now = DateTime.utc(2026, 11, 15, 16);
 
   group('il formato, uguale a web/copia.js', () {
+    test('un’uscita nascosta con «Non è suo» resta nascosta dopo il ripristino', () {
+      const fatte = {
+        'album|due': {'s': 'n', 't': 9},
+      };
+      final backup = buildBackup(
+        artists: [
+          {'id': '7', 'nome': 'Band', 'lista': 'recuperando', 'fatte': fatte},
+        ],
+        now: DateTime.utc(2026, 12, 20),
+      );
+      expect(parseBackup(backupText(backup)).artists.single.$2['fatte'], fatte);
+    });
+
     test('un file fatto dall’app web si legge qui (tests/fixtures/copia_web.json)', () {
       final backup = parseBackup(File('../tests/fixtures/copia_web.json').readAsStringSync());
       expect(backup.artists.map((a) => a.$1), ['4050205', '7402526', '13']);

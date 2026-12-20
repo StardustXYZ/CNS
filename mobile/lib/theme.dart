@@ -23,6 +23,15 @@ abstract final class CnsColors {
   static const tick = Color(0xFF2A2E26);
   static const noticeShadow = BoxShadow(color: Color(0x99000000), offset: Offset(0, 12), blurRadius: 30);
   static const scrim = Color(0x9E000000);
+  static const portraits = [
+    Color(0xFF2B3A2E),
+    Color(0xFF4A2B3A),
+    Color(0xFF3A2B2B),
+    Color(0xFF2B3346),
+    Color(0xFF2B3E3A),
+    Color(0xFF46372B),
+    Color(0xFF33334A),
+  ];
   static const kinds = {
     'album': yellow,
     'ep': Color(0xFF7FB2F0),
@@ -56,6 +65,24 @@ abstract final class CnsText {
   static const section = TextStyle(fontFamily: display, fontSize: 18, fontWeight: FontWeight.w700, height: 1.1);
   static const cardTitle = TextStyle(fontFamily: display, fontSize: 17, fontWeight: FontWeight.w700, height: 1.1);
 
+  static const release = TextStyle(fontFamily: display, fontSize: 40, fontWeight: FontWeight.w800, height: 1);
+  static const pick = TextStyle(fontFamily: display, fontSize: 32, fontWeight: FontWeight.w800, height: 1);
+  static const heavyDialog = TextStyle(fontFamily: display, fontSize: 24, fontWeight: FontWeight.w800, height: 1.1);
+  static const initials = TextStyle(fontFamily: display, fontWeight: FontWeight.w700, height: 1);
+  static const artist = TextStyle(fontSize: 16, fontWeight: FontWeight.w600);
+  static const choice = TextStyle(fontSize: 15.5, fontWeight: FontWeight.w600);
+  static const eyebrow = TextStyle(
+    fontSize: 12,
+    fontWeight: FontWeight.w700,
+    letterSpacing: 1.2,
+    color: CnsColors.faint,
+  );
+  static const detail = TextStyle(fontSize: 13.5, color: CnsColors.textMuted);
+  static const trackNumber = TextStyle(
+    fontSize: 13,
+    color: CnsColors.faint,
+    fontFeatures: [FontFeature.tabularFigures()],
+  );
   static const body = TextStyle(
     fontFamily: 'Inter',
     fontSize: 15,
@@ -63,6 +90,7 @@ abstract final class CnsText {
     letterSpacing: 0,
     color: CnsColors.text,
   );
+  static const option = TextStyle(fontSize: 14.5);
   static const paragraph = TextStyle(fontSize: 14, height: 1.5);
   static const subtitle = TextStyle(fontSize: 14, color: CnsColors.textMuted);
   static const intro = TextStyle(fontSize: 15, height: 1.5, color: CnsColors.textMuted);
@@ -80,7 +108,7 @@ abstract final class CnsText {
     letterSpacing: 0,
     height: 1.45,
   );
-  static const smallButton = TextStyle(fontSize: 14, fontWeight: FontWeight.w600);
+  static const smallButton = TextStyle(fontFamily: 'Inter', fontSize: 14, fontWeight: FontWeight.w600);
   static const pill = TextStyle(fontSize: 13, fontWeight: FontWeight.w600);
   static const compactTag = TextStyle(fontSize: 11, fontWeight: FontWeight.w600);
   static const tag = TextStyle(fontSize: 12, fontWeight: FontWeight.w600);

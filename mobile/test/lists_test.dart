@@ -1,4 +1,5 @@
 import 'package:cns/data/artists.dart';
+import 'package:cns/pages/list_pages.dart';
 import 'package:cns/widgets/navigation.dart';
 import 'package:cns/widgets/controls.dart';
 import 'package:flutter/material.dart';
@@ -27,21 +28,26 @@ void main() {
     };
   }
 
-  testWidgets('le liste in ordine di nome, l\'archivio sotto Recuperando, i contatori nel menu', (tester) async {
+  testWidgets('le liste in ordine di nome, l\'archivio sotto Controllare, i contatori nel menu', (tester) async {
     await openApp(tester, before: (app) => seed(app, [
           ('1', 'Zucchero', Lists.controllare),
           ('2', 'ávalanche', Lists.controllare),
           ('3', 'Måneskin', Lists.recuperando),
           ('4', 'Queen', Lists.archivio),
         ]));
-    final names = tester.widgetList<ListTile>(find.byType(ListTile)).map((t) => (t.title as Text).data).toList();
+    final names = tester.widgetList<ArtistTile>(find.byType(ArtistTile)).map((t) => t.artist.nome).toList();
     expect(names, ['ávalanche', 'Zucchero']);
     expect(find.text('1,2 mln di fan'), findsNWidgets(2));
     expect(find.descendant(of: find.byType(CnsMenu), matching: find.text('2')), findsOneWidget);
+    expect(find.text('Archivio (1)'), findsOneWidget);
+    await tester.tap(find.text('Archivio (1)'));
+    await tester.pumpAndSettle();
+    expect(find.text('Queen'),findsOneWidget);
+    expect(find.text('Niente avvisi per questi artisti.'),findsOneWidget);
     await tester.tap(menu('Recuperando'));
     await tester.pumpAndSettle();
     expect(find.text('Måneskin'), findsOneWidget);
-    expect(find.text('Archivio (1)'), findsOneWidget);
+    expect(find.text('Archivio (1)'), findsNothing);
     expect(tester.takeException(), isNull);
   });
 

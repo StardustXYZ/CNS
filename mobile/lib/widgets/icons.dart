@@ -20,6 +20,12 @@ enum CnsGlyph {
   skip,
   remove,
   copy,
+  next,
+  down,
+  more,
+  upTo,
+  shuffle,
+  undo,
 }
 
 /// Tracciati delle tavole, in coordinate 24 x 24.
@@ -81,6 +87,29 @@ class _IconPainter extends CustomPainter {
           ..moveTo(15, 18)
           ..lineTo(9, 12)
           ..lineTo(15, 6);
+      case CnsGlyph.next:
+        path..moveTo(9,18)..lineTo(15,12)..lineTo(9,6);
+      case CnsGlyph.down:
+        path..moveTo(6,9)..lineTo(12,15)..lineTo(18,9);
+      case CnsGlyph.more:
+        for (final x in [5.0,12.0,19.0]) {
+          canvas.drawCircle(Offset(x,12),2.4,Paint()..color=color);
+        }
+      case CnsGlyph.upTo:
+        line(5,4,5,20);
+        line(9,12,20,12);
+        path..moveTo(16,8)..lineTo(20,12)..lineTo(16,16);
+      case CnsGlyph.shuffle:
+        path..moveTo(16,3)..lineTo(21,3)..lineTo(21,8);
+        line(4,20,21,3);
+        path..moveTo(21,16)..lineTo(21,21)..lineTo(16,21);
+        line(15,15,21,21);
+        line(4,4,9,9);
+      case CnsGlyph.undo:
+        path..moveTo(9,14)..lineTo(4,9)..lineTo(9,4);
+        line(4,9,15,9);
+        arc(5,15,19);
+        path.lineTo(12,19);
       case CnsGlyph.external:
         line(7, 17, 17, 7);
         path

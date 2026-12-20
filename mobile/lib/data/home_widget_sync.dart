@@ -57,7 +57,7 @@ SavedArtist? currentArtist(List<SavedArtist> recuperando) {
   var bestTime = -1;
   for (final a in recuperando) {
     for (final m in a.fatte.values) {
-      if (m.time > bestTime) {
+      if (m.state != notMine && m.time > bestTime) {
         bestTime = m.time;
         best = a;
       }
@@ -74,6 +74,7 @@ SavedArtist? currentArtist(List<SavedArtist> recuperando) {
   }
   final queue = queueOf(groupReleases(entry.releases, artist.nome), artist.fatte, artist.tipiRecupero);
   final next = queue.next;
+  if (queue.total == 0) return (titolo: 'Niente da recuperare', dettaglio: artist.nome, id: artist.id);
   if (next == null) return (titolo: 'Discografia finita 🎉', dettaglio: artist.nome, id: artist.id);
   return (
     titolo: next.main.title,

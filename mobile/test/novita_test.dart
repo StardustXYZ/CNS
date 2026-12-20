@@ -191,7 +191,7 @@ void main() {
       expect(tester.widget<CnsMenu>(find.byType(CnsMenu)).selectedIndex, novitaIndex);
       widgetLink.value = Uri.parse('cns://artista/7');
       await tester.pumpAndSettle();
-      expect(find.text('Segnalibro'), findsOneWidget); // la pagina di ENHYPEN, in Recuperando
+      expect(find.text('SEGNALIBRO'), findsOneWidget); // la pagina di ENHYPEN, in Recuperando
       expect(widgetLink.value, isNull);
     });
   });

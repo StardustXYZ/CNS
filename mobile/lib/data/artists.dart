@@ -7,7 +7,7 @@ import 'deezer.dart';
 import 'discografia.dart' show kinds;
 import 'segnalibro.dart';
 
-/// The three lists of the web app: Controllare, Recuperando and the Archivio under Recuperando.
+/// The three lists of the web app: Controllare, Recuperando and the Archivio.
 abstract final class Lists {
   static const controllare = 'controllare';
   static const recuperando = 'recuperando';

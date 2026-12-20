@@ -219,14 +219,15 @@ class CnsField extends StatelessWidget {
 }
 
 class KindPill extends StatelessWidget {
-  const KindPill(this.kind, {super.key, required this.selected, required this.onSelected});
+  const KindPill(this.kind, {super.key, this.label, required this.selected, required this.onSelected});
+  final String? label;
   final String kind;
   final bool selected;
   final ValueChanged<bool> onSelected;
 
   @override
   Widget build(BuildContext context) {
-    final color = CnsColors.kinds[kind]!;
+    final color = label == null ? CnsColors.kinds[kind]! : CnsColors.text;
     return Semantics(
       button: true,
       selected: selected,
@@ -247,7 +248,10 @@ class KindPill extends StatelessWidget {
             spacing: 6,
             children: [
               if (selected) CnsIcon(CnsGlyph.check, color: color, size: 14, stroke: 3),
-              Text(kinds[kind]!.label, style: CnsText.pill.copyWith(color: selected ? color : CnsColors.textMuted)),
+              Text(
+                label ?? kinds[kind]!.label,
+                style: CnsText.pill.copyWith(color: selected ? color : CnsColors.textMuted),
+              ),
             ],
           ),
         ),
@@ -277,9 +281,11 @@ class ReleaseTag extends StatelessWidget {
             height: compact ? 5 : 6,
             decoration: BoxDecoration(shape: BoxShape.circle, color: color),
           ),
-          Text(
-            kinds[kind]?.label ?? 'Uscita',
-            style: (compact ? CnsText.compactTag : CnsText.tag).copyWith(color: color),
+          Flexible(
+            child: Text(
+              kinds[kind]?.label ?? 'Uscita',
+              style: (compact ? CnsText.compactTag : CnsText.tag).copyWith(color: color),
+            ),
           ),
         ],
       ),
@@ -297,5 +303,114 @@ class StatusTag extends StatelessWidget {
     padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
     decoration: BoxDecoration(color: color.withAlpha(0x1F), borderRadius: BorderRadius.circular(11)),
     child: Text(label, style: CnsText.badge.copyWith(color: color)),
+  );
+}
+
+class CnsSwitch extends StatelessWidget {
+  const CnsSwitch(this.label, {super.key, this.detail, required this.value, required this.onChanged});
+  final String label;
+  final String? detail;
+  final bool value;
+  final ValueChanged<bool>? onChanged;
+
+  @override
+  Widget build(BuildContext context) => MergeSemantics(
+    child: InkWell(
+      onTap: onChanged == null ? null : () => onChanged!(!value),
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(minHeight: 48),
+        child: Row(
+          spacing: 8,
+          children: [
+            Expanded(
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                spacing: 2,
+                children: [
+                  Text(label, style: CnsText.option),
+                  if (detail != null) Text(detail!, style: CnsText.caption),
+                ],
+              ),
+            ),
+            SizedBox(
+              width: 46, // the Material switch is 52 wide
+              child: FittedBox(
+                child: Switch(
+                  value: value,
+                  onChanged: onChanged,
+                  padding: EdgeInsets.zero,
+                  materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                  thumbColor: const WidgetStatePropertyAll(Colors.white),
+                  activeTrackColor: CnsColors.green,
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    ),
+  );
+}
+
+/// A single expandable section with a full-width touch target.
+class Disclosure extends StatefulWidget {
+  const Disclosure(
+    this.label, {
+    super.key,
+    required this.child,
+    this.detail,
+    this.style = CnsText.pill,
+    this.color = CnsColors.textMuted,
+  });
+  final String label;
+  final TextStyle style;
+  final Color color;
+  final Widget child;
+  final String? detail; // a line under the label, shown when open
+
+  @override
+  State<Disclosure> createState() => _DisclosureState();
+}
+
+class _DisclosureState extends State<Disclosure> {
+  bool expanded = false;
+
+  @override
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      Semantics(
+        button: true,
+        expanded: expanded,
+        child: InkWell(
+          onTap: () => setState(() => expanded = !expanded),
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(minHeight: 48),
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  spacing: 6,
+                  children: [
+                    CnsIcon(expanded ? CnsGlyph.down : CnsGlyph.next, color: widget.color, size: 16),
+                    Expanded(
+                      child: Text(widget.label, style: widget.style.copyWith(color: widget.color)),
+                    ),
+                  ],
+                ),
+                if (expanded && widget.detail != null)
+                  Padding(
+                    padding: const EdgeInsets.only(left: 22),
+                    child: Text(widget.detail!, style: CnsText.label),
+                  ),
+              ],
+            ),
+          ),
+        ),
+      ),
+      if (expanded) widget.child,
+    ],
   );
 }
