@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:file_picker/file_picker.dart';
+import 'package:flutter/foundation.dart' show Listenable;
 
 import 'account.dart';
 import 'artists.dart';
@@ -86,16 +87,21 @@ class BackupService {
     return user.uid;
   }
 
+  Listenable get changes => Listenable.merge([_artists, _news]);
+  bool get ready => _artists.readyForBackup && _news.readyForBackup;
+
   /// Makes the file and asks where to save it. Returns the number of artists, or null when
   /// the person closed the window.
   Future<int?> save() async {
     final uid = _uid;
+    if (!ready) throw const AccountError('Aspetta il caricamento delle liste.');
     final Map<String, dynamic> settings;
     try {
       settings = await _backend!.readSettings(uid);
     } catch (err) {
       throw AccountError('Impostazioni non lette: $err');
     }
+    if (_uid != uid || !ready) throw const AccountError('Liste cambiate, riprova.');
     final now = _now();
     final backup = buildBackup(
       artists: [for (final a in _artists.all) {'id': a.id, ...a.data}],
@@ -106,7 +112,7 @@ class BackupService {
       now: now,
     );
     final saved = await _files.save(backupFileName(now), Uint8List.fromList(utf8.encode(backupText(backup))));
-    return saved ? _artists.all.length : null;
+    return saved ? (backup['artisti'] as List).length : null;
   }
 
   /// Lets the person choose a file and reads it (BackupError when it is not a valid copy).

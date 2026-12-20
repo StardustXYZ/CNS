@@ -4,6 +4,7 @@ import 'dart:io';
 
 import 'package:http/http.dart' as http;
 
+import 'decomposition.dart';
 import 'discografia.dart';
 
 /// An artist as Deezer describes it.
@@ -60,6 +61,7 @@ abstract class DeezerApi {
 
   /// The songs of a release, in order.
   Future<List<Track>> tracks(String releaseId);
+  Future<List<String>> topTitles(String artistId);
 
   /// The artists Deezer considers similar ("Ti potrebbero piacere").
   Future<List<DeezerArtist>> related(String artistId);
@@ -146,6 +148,16 @@ class DeezerClient implements DeezerApi {
   }
 
   @override
+  Future<List<String>> topTitles(String artistId) async {
+    final data = await _get('/artist/${Uri.encodeComponent(artistId)}/top', {'limit': '3'});
+    return [
+      for (final hit in _items(data))
+        if (hit['artist'] is Map && hit['artist']['id'].toString() == artistId && hit['title'] is String)
+          hit['title'] as String,
+    ];
+  }
+
+  @override
   Future<List<Track>> tracks(String releaseId) async {
     final data = await _get('/album/${Uri.encodeComponent(releaseId)}/tracks', {'limit': '500'});
     return _items(data).map(Track.fromApi).toList();
@@ -180,20 +192,14 @@ class DeezerClient implements DeezerApi {
   }
 }
 
-const _accents = {
-  'à': 'a', 'á': 'a', 'â': 'a', 'ã': 'a', 'ä': 'a', 'å': 'a', 'ā': 'a', 'ă': 'a', 'ą': 'a',
-  'ç': 'c', 'ć': 'c', 'č': 'c', 'ď': 'd', 'è': 'e', 'é': 'e', 'ê': 'e', 'ë': 'e', 'ē': 'e',
-  'ė': 'e', 'ę': 'e', 'ě': 'e', 'ğ': 'g', 'ì': 'i', 'í': 'i', 'î': 'i', 'ï': 'i', 'ī': 'i',
-  'į': 'i', 'ı': 'i', 'ľ': 'l', 'ł': 'l', 'ñ': 'n', 'ń': 'n', 'ň': 'n', 'ò': 'o', 'ó': 'o',
-  'ô': 'o', 'õ': 'o', 'ö': 'o', 'ø': 'o', 'ō': 'o', 'ő': 'o', 'ŕ': 'r', 'ř': 'r', 'ś': 's',
-  'š': 's', 'ş': 's', 'ș': 's', 'ť': 't', 'ţ': 't', 'ț': 't', 'ù': 'u', 'ú': 'u', 'û': 'u',
-  'ü': 'u', 'ū': 'u', 'ů': 'u', 'ű': 'u', 'ų': 'u', 'ý': 'y', 'ÿ': 'y', 'ź': 'z', 'ż': 'z',
-  'ž': 'z', 'ß': 'ss', 'æ': 'ae', 'œ': 'oe',
-};
+const _accents = {'ß': 'ss', 'æ': 'ae', 'œ': 'oe', 'ø': 'o', 'ł': 'l', 'ı': 'i', 'ς': 'σ'};
 
 /// Lowercase, no accents, no punctuation: "Beyoncé" and "beyonce" match (as web/deezer.js).
 String normalize(String text) {
-  final folded = text.toLowerCase().split('').map((c) => _accents[c] ?? c).join();
+  final lower = text.replaceAll('İ', 'i').toLowerCase();
+  final decomposed = lower.codeUnits.every((c) => c < 128) ? lower : lower.runes.map(decompose).join();
+  final folded = decomposed.replaceAll(RegExp(r'[\u0300-\u036f]'), '')
+      .replaceAllMapped(RegExp('[ßæœøłıς]'), (m) => _accents[m[0]]!);
   return folded.replaceAll(RegExp(r'[^\p{L}\p{N}\s]', unicode: true), ' ').replaceAll(RegExp(r'\s+'), ' ').trim();
 }
 

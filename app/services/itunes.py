@@ -18,6 +18,7 @@ from typing import Protocol
 
 import httpx
 
+from app.services.deezer import DeezerRelease
 from app.services.discografia import base_title, normalize
 
 ITUNES_URL = "https://itunes.apple.com"
@@ -79,10 +80,11 @@ class ReleaseSource(Protocol):
 def title_overlap(itunes_releases: list[ItunesRelease], deezer_titles: list[str]) -> int:
     """How many release titles the two discographies share (without version marks)."""
     deezer = {normalize(base_title(t)) for t in deezer_titles}
-    return len({normalize(base_title(r.title)) for r in itunes_releases} & deezer)
+    return len(({normalize(base_title(r.title)) for r in itunes_releases} & deezer) - {""})
 
 
-async def match_artist(itunes: ReleaseSource, name: str, deezer_titles: list[str]) -> tuple[ItunesArtist | None, list[ItunesRelease], int]:
+async def match_artist(itunes: ReleaseSource, name: str, deezer_titles: list[str],
+                       catalog: list[DeezerRelease] | None = None) -> tuple[ItunesArtist | None, list[ItunesRelease], int]:
     """The iTunes artist that is the Deezer one: same name and the most titles in common.
 
     Returns the artist, its releases and the titles in common (0: no sure match, None if
@@ -90,20 +92,30 @@ async def match_artist(itunes: ReleaseSource, name: str, deezer_titles: list[str
     wanted = normalize(name)
     found = await itunes.search_artists(name)
     candidates = [a for a in found if normalize(a.name) == wanted]
-    min_overlap = 0
+    min_overlap = 2
     if not candidates:
         # A longer name on iTunes ("League of Legends Music"): only with real titles in common
         candidates = [a for a in found if normalize(a.name).startswith(wanted + " ")]
         min_overlap = MIN_OVERLAP_LONGER_NAME
-    best: tuple[ItunesArtist | None, list[ItunesRelease], int] = (None, [], -1)
-    for candidate in candidates[:4]:  # each one is a call: the first few are enough
+    exact = {(normalize(base_title(r.title)), r.record_type, r.release_date)
+             for r in catalog or [] if r.release_date and normalize(base_title(r.title))}
+    best = (None, [], 0)
+    score = (0, 0)
+    tied = False
+    for candidate in {a.id: a for a in candidates}.values():
         releases = await itunes.artist_releases(candidate.id)
         overlap = title_overlap(releases, deezer_titles)
-        if overlap >= min_overlap and overlap > best[2]:
+        confirmed = len({normalize(base_title(r.title)) for r in releases
+                         if (normalize(base_title(r.title)), r.kind, r.release_date) in exact})
+        # A small discography can have just one match. Require the same kind and day too.
+        if overlap < min_overlap and not (min_overlap == 2 and overlap == 1 and confirmed):
+            continue
+        if (overlap, confirmed) > score:
             best = (candidate, releases, overlap)
-        if overlap >= 3 and len(candidates) == 1:
-            break
-    return best if best[0] else (None, [], 0)
+            score, tied = (overlap, confirmed), False
+        elif (overlap, confirmed) == score:
+            tied = True
+    return (None, [], 0) if tied else best
 
 
 def upcoming(releases: list[ItunesRelease], today: date) -> list[ItunesRelease]:
@@ -168,5 +180,11 @@ class ItunesClient:
 
     async def artist_releases(self, artist_id: int) -> list[ItunesRelease]:
         data = await self._get("/lookup", {"id": artist_id, "entity": "album", "limit": 200, "sort": "recent"})
-        return [ItunesRelease.from_api(h) for h in data.get("results", [])
-                if h.get("wrapperType") == "collection" and h.get("collectionId")]
+        hits = data.get("results", [])
+        owners = {str(h.get("artistId")) for h in hits if h.get("wrapperType") == "artist"}
+        if owners and owners != {str(artist_id)}:
+            raise ItunesError("Artista diverso da quello richiesto")
+        # A collection without an artist id is usable only under a verified artist header.
+        return [ItunesRelease.from_api(h) for h in hits
+                if h.get("wrapperType") == "collection" and h.get("collectionId")
+                and (str(h.get("artistId")) == str(artist_id) or ("artistId" not in h and owners))]

@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
+import 'package:cns/data/account.dart' show AccountError;
 import 'package:cns/data/artists.dart';
 import 'package:cns/data/backup.dart';
 import 'package:cns/data/copia.dart';
@@ -17,10 +18,12 @@ class FakeFiles implements BackupFiles {
   String? savedText;
   String? toPick;
   bool cancel = false;
+  VoidCallback? whileSaving;
 
   @override
   Future<bool> save(String fileName, Uint8List bytes) async {
     if (cancel) return false;
+    whileSaving?.call();
     savedName = fileName;
     savedText = utf8.decode(bytes);
     return true;
@@ -133,6 +136,23 @@ void main() {
       await tester.pumpAndSettle();
       return (app, app.files);
     }
+
+    testWidgets('la copia aspetta le liste e conta gli artisti del file', (tester) async {
+      final (app, files) = await open(tester);
+      app.artists.state = LoadState.loading;
+      await expectLater(app.backup.save(), throwsA(isA<AccountError>()));
+      app.artists.state = LoadState.ok;
+      app.newsBackend.synced = false;
+      await expectLater(app.backup.save(), throwsA(isA<AccountError>()));
+      app.newsBackend.synced = true;
+      app.artistsBackend.synced = false;
+      await expectLater(app.backup.save(), throwsA(isA<AccountError>()));
+      expect(files.savedText, isNull);
+      app.artistsBackend.synced = true;
+      files.whileSaving = () => app.artists.all = [];
+      expect(await app.backup.save(), 1);
+      expect(parseBackup(files.savedText!).artists, hasLength(1));
+    });
 
     testWidgets('«Salva la copia» scrive il file come il web', (tester) async {
       final (_, files) = await open(tester);

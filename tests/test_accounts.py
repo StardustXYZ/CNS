@@ -43,3 +43,14 @@ def test_an_error_of_firebase_is_an_accounts_error():
 
     with pytest.raises(AccountsError, match="HTTP 403"):
         run(go())
+
+
+def test_malformed_partial_list_is_not_used_for_deletion():
+    async def go():
+        data = {"users": [{"localId": "u1", "emailVerified": True}, {}]}
+        transport = httpx.MockTransport(lambda request: httpx.Response(200, json=data))
+        async with AuthClient("demo-cns", "tok", transport=transport) as auth:
+            await auth.lookup(["u1", "u2"])
+
+    with pytest.raises(AccountsError):
+        run(go())

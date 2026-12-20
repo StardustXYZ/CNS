@@ -1,5 +1,6 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
+import 'package:flutter/services.dart';
 
 import 'notifications.dart';
 
@@ -22,11 +23,35 @@ class FirebasePushBackend implements PushBackend {
   @override
   Future<bool> hasPermission() async => _allowed(await _messaging.getNotificationSettings());
 
+  static const _delivery = MethodChannel('cns/push');
+  int _generation = 0;
+
+  @override
+  Future<void> revoke() async {
+    _generation++;
+    try {
+      await _delivery.invokeMethod<void>('block');
+    } finally {
+      // ignore: deprecated_member_use
+      await _messaging.deleteToken();
+    }
+  }
+
   // The classic messaging token: it is what app/services/fcm.py sends to (messages:send with
   // "token"), as in CNV.
   @override
-  // ignore: deprecated_member_use
-  Future<String?> token() => _messaging.getToken();
+  Future<String?> token() async {
+    final generation = _generation;
+    if (await _delivery.invokeMethod<bool>('blocked') == true) {
+      // Never reuse a previous account's token, even after an offline restart.
+      // ignore: deprecated_member_use
+      await _messaging.deleteToken();
+      if (generation != _generation) return null;
+      await _delivery.invokeMethod<void>('resume');
+    }
+    // ignore: deprecated_member_use
+    return _messaging.getToken();
+  }
 
   @override
   // ignore: deprecated_member_use

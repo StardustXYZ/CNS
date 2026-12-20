@@ -5,7 +5,7 @@
 // found on Deezer. (A module: strict mode is implied.)
 import { artistIdFromLink, fansLabel, getArtist, getDiscography, safeUrl, searchArtists } from "./deezer.js";
 import { KINDS, arrange, countKinds, dateLabel, groupReleases, releaseFromApi, spotifySearchUrl } from "./discografia.js";
-import { DEFAULT_KINDS, LISTENED, SKIPPED, mark, markUpTo, progress, queueOf, undoLast, unmark } from "./segnalibro.js";
+import { DEFAULT_KINDS, LISTENED, SKIPPED, mark, markUpTo, marksByKey, progress, queueOf, undoLast, unmark } from "./segnalibro.js";
 import { backupFileName, buildBackup, parseBackup } from "./copia.js";
 import {
     addArtist, explainError, removeArtist, removeNovita, deleteAccount, forgetEmail, restoreArtists, saveSettings, signIn, signOutUser, startFirebase,
@@ -43,7 +43,7 @@ let artists = { state: "idle", list: [], error: "" };
 let userSettings = { state: "idle", data: {}, error: "" };
 let novita = { state: "idle", list: [], error: "" };
 let anteprime = { state: "idle", list: [], error: "" }; // announced releases ("In arrivo"), written by GitHub
-const ntfyTest = { state: "", message: "" }; // "Manda una prova": "" | "sending" | "ok" | "error"
+let ntfyTest = { state: "", message: "" }; // "Manda una prova": "" | "sending" | "ok" | "error"
 let ntfyDraft = null; // what is being typed in the topic box (kept when the page is redrawn)
 const backupStatus = { ok: true, message: "" }; // result of the last download or restore
 const NOVITA_SEEN_KEY = "cns.novita.vista"; // when Novità was last opened on this phone (for the menu count)
@@ -459,7 +459,7 @@ function discographySection(a) {
 /** In Recuperando, each release of the queue says whether it was listened to, with the button to change it. */
 function bookmarkMark(a, g, queue) {
     if (!queue || !queue.all.includes(g)) return "";
-    const done = (a.fatte || {})[g.key];
+    const done = marksByKey(a.fatte || {})[g.key];
     const id = esc(a.id), key = esc(g.key);
     if (done) {
         const label = done.s === SKIPPED ? "Saltato" : "✓ Ascoltato";
@@ -579,7 +579,7 @@ async function bookmarkAction(target) {
     const { action, key, kind, choice } = target.dataset;
     actionError = "";
     infoMessage = "";
-    const fatte = a.fatte || {};
+    const fatte = marksByKey(a.fatte || {});
     const fields = {};
     if (action === "bm-listened") fields.fatte = mark(fatte, key, LISTENED);
     else if (action === "bm-skip") fields.fatte = mark(fatte, key, SKIPPED);
@@ -613,7 +613,7 @@ async function bookmarkAction(target) {
         }
     }
     try {
-        await updateArtist(uid, a.id, fields);
+        await updateArtist(uid, a.id, fields, a);
     } catch (err) {
         actionError = explainError(err);
         infoMessage = "";
@@ -674,27 +674,29 @@ function ntfyCard() {
 async function ntfyAction(action) {
     const uid = account.user?.uid;
     if (!uid) return;
+    const attempt = ntfyTest;
     const box = document.getElementById("ntfy-topic");
     if (action === "ntfy-save") {
         const topic = (ntfyDraft ?? box?.value ?? "").trim().replace(/^https?:\/\/ntfy\.sh\//, "");
         if (topic && !TOPIC_PATTERN.test(topic)) {
-            Object.assign(ntfyTest, { state: "error", message: "Solo lettere, cifre, - e _ (massimo 64)." });
+            Object.assign(attempt, { state: "error", message: "Solo lettere, cifre, - e _ (massimo 64)." });
             render();
             return;
         }
         try {
             await saveSettings(uid, { ntfy: topic });
+            if (attempt !== ntfyTest) return;
             ntfyDraft = null;
-            Object.assign(ntfyTest,{ state: "ok", message: topic ? "Salvato ✓" : "Argomento tolto: le uscite nuove resteranno solo in Novità." });
+            Object.assign(attempt,{ state: "ok", message: topic ? "Salvato ✓" : "Argomento tolto: le uscite nuove resteranno solo in Novità." });
         } catch (err) {
-            Object.assign(ntfyTest, { state: "error", message: explainError(err) });
+            Object.assign(attempt, { state: "error", message: explainError(err) });
         }
         box?.blur();
         render();
         return;
     }
     // "Manda una prova": straight from the phone to ntfy, as GitHub will do
-    Object.assign(ntfyTest, { state: "sending", message: "" });
+    Object.assign(attempt, { state: "sending", message: "" });
     render();
     try {
         const resp = await fetch("https://ntfy.sh/", {
@@ -705,9 +707,9 @@ async function ntfyAction(action) {
             }),
         });
         if (!resp.ok) throw new Error(`ntfy ha risposto ${resp.status}`);
-        Object.assign(ntfyTest, { state: "ok", message: "Prova inviata: controlla il telefono ✓" });
+        Object.assign(attempt, { state: "ok", message: "Prova inviata: controlla il telefono ✓" });
     } catch (err) {
-        Object.assign(ntfyTest, { state: "error", message: `Prova non inviata: ${err.message}` });
+        Object.assign(attempt, { state: "error", message: `Prova non inviata: ${err.message}` });
     }
     render();
 }
@@ -858,6 +860,16 @@ function followAccount() {
     stopWatching.forEach((stop) => stop());
     stopWatching = [];
     const uid = account.user?.uid;
+    if (uid !== ntfyTest.uid) {
+        ntfyDraft = null;
+        ntfyTest = { uid, state: "", message: "" };
+        const box = document.getElementById("ntfy-topic");
+        if (box) {
+            box.value = "";
+            box.blur(); // render normally keeps a focused input in place
+        }
+    }
+    const session = ntfyTest;
     github = { state: uid ? "loading" : "idle", data: null, error: "" };
     artists = { state: uid ? "loading" : "idle", list: [], error: "" };
     userSettings = { state: uid ? "loading" : "idle", data: {}, error: "" };
@@ -866,12 +878,13 @@ function followAccount() {
     if (!uid) return;
     stopWatching.push(watchDocument(`utenti/${uid}`,
         (data) => {
+            if (session !== ntfyTest) return;
             userSettings = { state: "ok", data: data || {}, error: "" };
             // The old versions saved the e-mail here, for the list of invited people: not needed any more
             if ("email" in userSettings.data) forgetEmail(uid).catch(() => { /* next time */ });
             render();
         },
-        (err) => { userSettings = { state: "error", data: {}, error: explainError(err) }; render(); }));
+        (err) => { if (session !== ntfyTest) return; userSettings = { state: "error", data: {}, error: explainError(err) }; render(); }));
     stopWatching.push(watchAnteprime(uid,
         (list) => { anteprime = { state: "ok", list, error: "" }; render(); },
         (err) => { anteprime = { state: "error", list: [], error: explainError(err) }; render(); }));

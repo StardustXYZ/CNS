@@ -3,7 +3,7 @@
 import { readFileSync } from "node:fs";
 import { after, before, beforeEach, test } from "node:test";
 import { assertFails, assertSucceeds, initializeTestEnvironment } from "@firebase/rules-unit-testing";
-import { collection, deleteDoc, doc, getDoc, getDocs, serverTimestamp, setDoc, updateDoc } from "firebase/firestore";
+import { FieldPath, deleteField, collection, deleteDoc, doc, getDoc, getDocs, serverTimestamp, setDoc, updateDoc } from "firebase/firestore";
 
 let env;
 
@@ -225,4 +225,13 @@ test("i campi di un artista hanno il tipo e la misura giusti", async () => {
         await assertFails(setDoc(artistDoc(db), { ...AVA, ...extra }), JSON.stringify(extra).slice(0, 60));
     }
     await assertSucceeds(setDoc(artistDoc(db), { ...AVA, foto: "", link: "", fan: 0 })); // empty is fine
+});
+
+test("singoli segni e canzoni con caratteri speciali", async () => {
+    const ref = artistDoc(as("vincenzo"));
+    await setDoc(ref, FULL_ARTIST);
+    const album = new FieldPath("fatte", "album|a.b/[c]");
+    const song = new FieldPath("canzoni", "album|a.b/[c]", "a.b~*");
+    await assertSucceeds(updateDoc(ref, album, { s: "a", t: 1 }, song, 1));
+    await assertSucceeds(updateDoc(ref, album, deleteField(), song, deleteField()));
 });

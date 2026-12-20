@@ -38,6 +38,40 @@ void main() {
     return app;
   }
 
+  testWidgets('una modifica da una copia vecchia conserva i segni arrivati nel frattempo', (tester) async {
+    final app = await openArtist(tester, Lists.recuperando);
+    final db = app.artistsBackend;
+    db.put('capo', '80', {...db.docs['capo']!['80']!, 'fatte': {
+      'album|a.b/[c]': {'s': 'a', 't': 1},
+    }});
+    await tester.tap(find.text('Ascoltato'));
+    await tester.pumpAndSettle();
+    expect(db.saved('capo', '80')!.fatte.keys, containsAll(['single|warriors', 'album|a.b/[c]']));
+  });
+
+  testWidgets('togliere una spunta conserva le altre canzoni dello stesso album', (tester) async {
+    const k = 'album|a.b/[c]';
+    final app = await openArtist(tester, Lists.recuperando, extra: {
+      'canzoni': {k: {'x.y': 1}},
+    });
+    final db = app.artistsBackend;
+    final old = db.saved('capo', '80')!;
+    db.put('capo', '80', {...old.data, 'canzoni': {k: {'x.y': 1, 'z': 2}}});
+    await app.artists.updateProgress(old, {'canzoni': <String, Map<String, int>>{}});
+    await tester.pumpAndSettle();
+    expect(db.saved('capo', '80')!.canzoni[k], {'z': 2});
+  });
+
+  testWidgets('annulla rimuove anche il percorso originale di una vecchia chiave web', (tester) async {
+    final app = await openArtist(tester, Lists.recuperando, extra: {
+      'fatte': {'single|straße': {'s': 'a', 't': 1}},
+    });
+    final artist = app.artistsBackend.saved('capo', '80')!;
+    await app.artists.updateProgress(artist, {'fatte': undoLast(artist.fatte).$1});
+    await tester.pumpAndSettle();
+    expect(app.artistsBackend.saved('capo', '80')!.data['fatte'], isEmpty);
+  });
+
   Fatte fatte(TestApp app) => app.artistsBackend.saved('capo', '80')!.fatte;
 
   testWidgets('Recuperando: la lista mostra il punto del segnalibro', (tester) async {

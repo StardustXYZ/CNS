@@ -7,25 +7,35 @@ import 'news.dart';
 class FirebaseNewsBackend implements NewsBackend {
   final _db = FirebaseFirestore.instance;
 
+  bool _newsSynced = false, _previewsSynced = false;
+
+  @override
+  bool get synced => _newsSynced && _previewsSynced;
+
   static const _shown = 200; // the most recent ones are enough for the page
 
   static DateTime? _time(Object? value) => value is Timestamp ? value.toDate() : null;
 
   @override
-  Stream<List<NewsItem>> watchNovita(String uid) => _db
-      .collection('utenti/$uid/novita')
-      .orderBy('notificata', descending: true)
-      .limit(_shown)
-      .snapshots()
-      .map((snap) => [
-            for (final d in snap.docs) NewsItem.fromMap(d.id, d.data(), notificata: _time(d.data()['notificata'])),
-          ]);
+  Stream<List<NewsItem>> watchNovita(String uid) {
+    _newsSynced = false;
+    return _db.collection('utenti/$uid/novita').orderBy('notificata', descending: true).limit(_shown)
+        .snapshots(includeMetadataChanges: true).map((snap) {
+      _newsSynced = !snap.metadata.isFromCache;
+      return [
+        for (final d in snap.docs) NewsItem.fromMap(d.id, d.data(), notificata: _time(d.data()['notificata'])),
+      ];
+    });
+  }
 
   @override
-  Stream<List<NewsItem>> watchAnteprime(String uid) => _db
-      .collection('utenti/$uid/anteprime')
-      .snapshots()
-      .map((snap) => [for (final d in snap.docs) NewsItem.fromMap(d.id, d.data())]);
+  Stream<List<NewsItem>> watchAnteprime(String uid) {
+    _previewsSynced = false;
+    return _db.collection('utenti/$uid/anteprime').snapshots(includeMetadataChanges: true).map((snap) {
+      _previewsSynced = !snap.metadata.isFromCache;
+      return [for (final d in snap.docs) NewsItem.fromMap(d.id, d.data())];
+    });
+  }
 
   @override
   Future<void> removeNovita(String uid, List<String> ids) async {

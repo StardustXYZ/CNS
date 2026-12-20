@@ -33,6 +33,7 @@
                 <action android:name="es.antonborri.home_widget.action.LAUNCH" />
             </intent-filter>
         </activity>
+        <meta-data android:name="firebase_messaging_notification_delegation_enabled" android:value="false" />
         <!-- Notifications (Firebase Cloud Messaging): the white headphones, in the app's green,
              on the channel "uscite" created in MainActivity -->
         <meta-data

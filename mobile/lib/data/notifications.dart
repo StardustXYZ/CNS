@@ -12,6 +12,7 @@ abstract class PushBackend {
   Future<bool> requestPermission(); // asks Android (13+) the first time
   Future<bool> hasPermission();
   Future<String?> token();
+  Future<void> revoke();
   Stream<String> tokenRefresh();
 
   /// The text of a notification arrived with the app open (Android does not show it then).
@@ -47,6 +48,10 @@ class NotificationStore extends ChangeNotifier {
   final Future<String> Function() _phoneId;
   StreamSubscription<String>? _refresh;
   String? _uid;
+  int _generation = 0;
+  String? _leaving;
+
+  bool _current(int generation) => !_disposed && _leaving == null && generation == _generation;
   bool _disposed = false;
 
   bool on = false;
@@ -59,50 +64,56 @@ class NotificationStore extends ChangeNotifier {
   void _follow() {
     final user = _account.user;
     final uid = user != null && _account.admission == Admission.admitted ? user.uid : null;
-    if (uid == _uid) return;
+    if (_leaving != null && user?.uid == _leaving) return;
+    if (uid == _uid && _leaving == null) return;
+    _leaving = null;
+    _generation++;
+    loading = busy = false;
     _uid = uid;
     on = false;
     problem = null;
-    if (uid != null) unawaited(_load(uid));
+    if (uid != null) unawaited(_load(uid, _generation));
     _changed();
   }
 
   /// Whether this phone is registered; if it is, the token is sent again (it may have changed).
-  Future<void> _load(String uid) async {
+  Future<void> _load(String uid, int generation) async {
     loading = true;
     _changed();
     try {
       final phone = await _phoneId();
       final registered = await _phones.hasPhone(uid, phone);
-      if (_uid != uid) return;
+      if (!_current(generation)) return;
       if (registered && await _push.hasPermission()) {
-        await _register(uid);
-        on = true;
-      } else if (registered) {
+        await _register(uid, generation);
+        if (_current(generation)) on = true;
+      } else if (registered && _current(generation)) {
         // The permission was taken away in the phone's settings: nothing would arrive
         await _phones.removePhone(uid, phone);
-        problem = 'Android non permette più le notifiche di CNS: riattivale qui sotto.';
+        if (_current(generation)) problem = 'Android non permette più le notifiche di CNS: riattivale qui sotto.';
       }
     } catch (err) {
       debugPrint('Notifiche non lette: $err');
-      if (_uid == uid) problem = 'Non riesco a ricollegare questo telefono alle notifiche (${describeError(err)}).';
+      if (_current(generation)) problem = 'Non riesco a ricollegare questo telefono alle notifiche (${describeError(err)}).';
     } finally {
-      loading = false;
+      if (_current(generation)) loading = false;
       _changed();
     }
   }
 
-  Future<void> _register(String uid) async {
+  Future<void> _register(String uid, int generation) async {
+    if (!_current(generation)) return;
     final String? token;
     try {
-      token = await _token();
+      token = await _token(generation);
     } catch (err) {
       throw AccountError('Il telefono non dà il codice per le notifiche (${describeError(err)}). '
           'Controlla la connessione e riprova tra poco.');
     }
     if (token == null || token.isEmpty) throw const AccountError('Il telefono non ha dato il codice per le notifiche.');
     try {
-      await _phones.savePhone(uid, await _phoneId(), token);
+      final phone = await _phoneId();
+      await _saveToken(uid, phone, token, generation);
     } catch (err) {
       throw AccountError('Firebase non ha salvato questo telefono (${describeError(err)}).');
     }
@@ -110,11 +121,12 @@ class NotificationStore extends ChangeNotifier {
 
   /// The messaging token; asked a second time after a pause when the first try fails
   /// (Google's services may need a moment, e.g. right after the app opens).
-  Future<String?> _token() async {
+  Future<String?> _token(int generation) async {
     try {
       return await _push.token();
     } catch (_) {
       await Future<void>.delayed(retryPause);
+      if (!_current(generation)) return null;
       return _push.token();
     }
   }
@@ -126,6 +138,7 @@ class NotificationStore extends ChangeNotifier {
   /// The switch: turning it on asks Android for the permission.
   Future<void> setOn(bool value) async {
     final uid = _uid;
+    final generation = _generation;
     if (uid == null || value == on || busy) return;
     busy = true;
     problem = null;
@@ -135,41 +148,60 @@ class NotificationStore extends ChangeNotifier {
         await _phones.removePhone(uid, await _phoneId());
       } else {
         if (!await _push.requestPermission()) {
+          if (!_current(generation)) return;
           problem = 'Android non ha dato il permesso: attiva le notifiche di CNS dalle impostazioni del telefono, '
               'poi riprova.';
           return;
         }
-        await _register(uid);
+        await _register(uid, generation);
       }
-      on = value;
+      if (_current(generation)) on = value;
     } on AccountError catch (err) {
-      problem = err.message;
+      if (_current(generation)) problem = err.message;
     } catch (err) {
       debugPrint('Notifiche non cambiate: $err');
-      problem = 'Non riesco a salvare la scelta (${describeError(err)}). Controlla la connessione e riprova.';
+      if (_current(generation)) problem = 'Non riesco a salvare la scelta (${describeError(err)}). Controlla la connessione e riprova.';
     } finally {
-      busy = false;
+      if (_current(generation)) busy = false;
       _changed();
     }
+  }
+
+  Future<void> _saveToken(String uid, String phone, String token, int generation) async {
+    if (!_current(generation)) return;
+    await _phones.savePhone(uid, phone, token);
+    // A write already in flight may finish after logout. Don't touch a newer login.
+    if (!_current(generation) && _uid != uid && !_disposed) await _phones.removePhone(uid, phone);
   }
 
   void _onToken(String token) {
     final uid = _uid;
     if (uid == null || !on) return;
+    final generation = _generation;
     unawaited(_phoneId()
-        .then((id) => _phones.savePhone(uid, id, token))
+        .then((id) => _saveToken(uid, id, token, generation))
         .catchError((Object err) => debugPrint('Nuovo codice notifiche non salvato: $err')));
   }
 
   /// Before signing out: this phone stops getting the account's notifications.
   Future<void> _forgetPhone() async {
-    final uid = _uid;
-    if (uid == null || !on) return;
-    try {
-      await _phones.removePhone(uid, await _phoneId());
-    } catch (err) {
-      debugPrint('Telefono non tolto: $err');
+    final uid = _account.user?.uid;
+    if (uid == null) return;
+    _leaving = uid;
+    _generation++;
+    _uid = null;
+    on = loading = busy = false;
+    _changed();
+    // Firestore queues writes locally in order, but acknowledgement can wait indefinitely.
+    Future<void> remove() async => _phones.removePhone(uid, await _phoneId());
+    Future<void> bounded(Future<void> operation) async {
+      try {
+        await operation.timeout(const Duration(seconds: 4));
+      } catch (err) {
+        debugPrint('Telefono non scollegato: $err');
+      }
     }
+    await Future.wait([bounded(remove()), bounded(_push.revoke())]);
   }
 
   void _changed() {

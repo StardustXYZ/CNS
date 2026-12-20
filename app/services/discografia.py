@@ -25,10 +25,13 @@ _TAIL = re.compile(r"\s*(?:\(([^()]*)\)|\[([^\[\]]*)\]|\s-\s([^-]+))\s*$")
 _FEAT = re.compile(r"(?:\b(?:feat|ft)\b\.?|\bfeaturing\b|[(\[]\s*with\b)\s*([^)\]]+)", re.IGNORECASE)
 
 
+_FOLD = str.maketrans({"ß": "ss", "æ": "ae", "œ": "oe", "ø": "o", "ł": "l", "ı": "i", "ς": "σ"})
+
+
 def normalize(text: str) -> str:
     """Lowercase, no accents, punctuation as spaces (the same as normalize() in web/deezer.js)."""
     t = unicodedata.normalize("NFKD", str(text or "").lower())
-    t = "".join(ch for ch in t if not unicodedata.combining(ch))
+    t = re.sub(r"[\u0300-\u036f]", "", t.lower()).translate(_FOLD)
     t = re.sub(r"[^\w\s]|_", " ", t)
     return re.sub(r"\s+", " ", t).strip()
 

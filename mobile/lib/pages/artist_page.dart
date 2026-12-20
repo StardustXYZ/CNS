@@ -73,13 +73,12 @@ class _ArtistPageState extends State<ArtistPage> {
     String? info;
     final fatte = fields['fatte'];
     if (fatte is Fatte) {
-      fields['fatte'] = fatteToJson(fatte);
       if (a.autoSposta && queueOf(groups, fatte, a.tipiRecupero).finished) {
         fields['lista'] = Lists.controllare;
         info = 'Discografia finita: ${a.nome} è passato in Controllare.';
       }
     }
-    if (await attempt(context, () => _store!.update(a.id, fields)) && info != null && mounted) say(context, info);
+    if (await attempt(context, () => _store!.updateProgress(a, fields)) && info != null && mounted) say(context, info);
   }
 
   Future<void> _remove(SavedArtist a) async {

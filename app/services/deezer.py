@@ -134,6 +134,8 @@ class ArtistSearcher(Protocol):
 class DiscographySource(Protocol):
     """Anything that can list an artist's releases (the real client or a test fake)."""
 
+    async def get_artist(self, artist_id: int) -> DeezerArtist: ...
+
     async def artist_releases(self, artist_id: int) -> list[DeezerRelease]: ...
 
 

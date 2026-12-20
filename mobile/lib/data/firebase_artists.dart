@@ -11,9 +11,17 @@ class FirebaseArtistsBackend implements ArtistsBackend {
   CollectionReference<Map<String, dynamic>> _artists(String uid) => _db.collection('utenti/$uid/artisti');
 
   @override
-  Stream<List<SavedArtist>> watch(String uid) => _artists(uid)
-      .snapshots()
-      .map((snap) => [for (final d in snap.docs) SavedArtist.fromMap(d.id, _dates(d.data()) as Map<String, dynamic>)]);
+  bool synced = false;
+
+  @override
+  Stream<List<SavedArtist>> watch(String uid) {
+    synced = false;
+    return _artists(uid).snapshots(includeMetadataChanges: true).map((snap) {
+      // Keep showing cached artists, but a first cached snapshot may be incomplete.
+      synced = !snap.metadata.isFromCache;
+      return [for (final d in snap.docs) SavedArtist.fromMap(d.id, _dates(d.data()) as Map<String, dynamic>)];
+    });
+  }
 
   /// Firestore's dates (Timestamp, e.g. "aggiunto") as DateTime: the rest of the app (and the
   /// backup file) does not need to know about Firestore.
@@ -48,7 +56,12 @@ class FirebaseArtistsBackend implements ArtistsBackend {
   Future<void> move(String uid, String id, String lista) => _artists(uid).doc(id).update({'lista': lista});
 
   @override
-  Future<void> update(String uid, String id, Map<String, dynamic> fields) => _artists(uid).doc(id).update(fields);
+  Future<void> update(String uid, String id, Map<String, dynamic> fields,
+      {Map<List<String>, Object?> changes = const {}}) =>
+      _artists(uid).doc(id).update({
+        ...fields,
+        for (final e in changes.entries) FieldPath(e.key): e.value ?? FieldValue.delete(),
+      });
 
   @override
   Future<void> remove(String uid, String id) => _artists(uid).doc(id).delete();

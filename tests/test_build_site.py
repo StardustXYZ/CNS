@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import re
+import shutil
 
 import pytest
 
@@ -40,10 +41,35 @@ def test_version_is_stamped(site):
 
 def test_old_site_is_replaced(tmp_path):
     out = tmp_path / "site"
-    out.mkdir()
-    (out / "vecchio.txt").write_text("x")
+    web = tmp_path / "web"
+    shutil.copytree(WEB_DIR, web)
+    (web / "vecchio.txt").write_text("x")
+    build_site(out, "vecchia", web)
+    assert (out / "vecchio.txt").exists()
     build_site(out, BUILD)
     assert not (out / "vecchio.txt").exists()
+
+
+def test_refuses_unrelated_directory_and_source(tmp_path):
+    web = tmp_path / "web"
+    web.mkdir()
+    original = web / "mio.txt"
+    original.write_text("x")
+    with pytest.raises(ValueError):
+        build_site(web, BUILD)
+    with pytest.raises(ValueError):
+        build_site(web, BUILD, web_dir=web)
+    with pytest.raises(ValueError):
+        build_site(web / "dentro", BUILD, web_dir=web)
+    assert original.read_text() == "x"
+
+
+def test_refuses_generated_site_with_unrelated_files(site):
+    original = site / "mio.txt"
+    original.write_text("x")
+    with pytest.raises(ValueError):
+        build_site(site, BUILD)
+    assert original.read_text() == "x"
 
 
 def test_missing_placeholder_is_an_error(tmp_path):

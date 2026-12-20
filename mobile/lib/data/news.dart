@@ -55,6 +55,8 @@ class NewsItem {
 
 /// Firestore behind an interface, so the tests can do without it.
 abstract class NewsBackend {
+  bool get synced;
+
   /// The most recent Novità first (at most 200, as the web app).
   Stream<List<NewsItem>> watchNovita(String uid);
   Stream<List<NewsItem>> watchAnteprime(String uid);
@@ -138,6 +140,8 @@ class NewsStore extends ChangeNotifier {
   int _lastSeen = 0;
   bool _disposed = false;
 
+  bool get readyForBackup => state == LoadState.ok && _anteprimeLoaded && _backend?.synced == true;
+  bool _anteprimeLoaded = false;
   LoadState state = LoadState.idle;
   List<NewsItem> novita = const [];
   List<NewsItem> anteprime = const [];
@@ -152,6 +156,7 @@ class NewsStore extends ChangeNotifier {
     _uid = uid;
     novita = const [];
     anteprime = const [];
+    _anteprimeLoaded = false;
     error = null;
     if (uid == null || _backend == null) {
       state = LoadState.idle;
@@ -169,6 +174,7 @@ class NewsStore extends ChangeNotifier {
         _changed();
       }, onError: failed);
       _anteprimeSub = _backend.watchAnteprime(uid).listen((list) {
+        _anteprimeLoaded = true;
         anteprime = list;
         _changed();
       }, onError: (Object err) => debugPrint('In arrivo non letti: $err'));

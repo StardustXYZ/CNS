@@ -209,6 +209,7 @@ class _BackupCardState extends State<BackupCard> {
 
   @override
   Widget build(BuildContext context) {
+    final service = BackupScope.of(context);
     return SettingsCard(
       title: 'Copia di sicurezza',
       child: Column(
@@ -224,10 +225,13 @@ class _BackupCardState extends State<BackupCard> {
             spacing: 8,
             runSpacing: 8,
             children: [
-              FilledButton.icon(
-                onPressed: _busy ? null : () => _run(_save),
-                icon: const Icon(Icons.save_alt),
-                label: const Text('Salva la copia'),
+              ListenableBuilder(
+                listenable: service.changes,
+                builder: (context, _) => FilledButton.icon(
+                  onPressed: _busy || !service.ready ? null : () => _run(_save),
+                  icon: const Icon(Icons.save_alt),
+                  label: const Text('Salva la copia'),
+                ),
               ),
               OutlinedButton.icon(
                 onPressed: _busy ? null : () => _run(_restore),

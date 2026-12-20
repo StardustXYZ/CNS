@@ -11,7 +11,8 @@ import pytest
 
 from app.controllo import MAX_ATTEMPTS, FollowedArtist, run_check, seen_state
 from app.services.accounts import AccountsError
-from app.services.deezer import DeezerRelease
+from tests.conftest import VerifiedAccounts
+from app.services.deezer import DeezerArtist, DeezerRelease
 from app.services.firestore import FirestoreError
 from app.services.itunes import ItunesArtist, ItunesError, ItunesRelease
 
@@ -55,6 +56,9 @@ class FakeStore:
 class FakeDeezer:
     def __init__(self, releases):
         self.releases = releases
+
+    async def get_artist(self, artist_id):
+        return DeezerArtist(artist_id, ("Ava Max" if str(artist_id) == AVA else "Altro"))
 
     async def artist_releases(self, artist_id):
         return self.releases
@@ -115,7 +119,7 @@ class FakeDirectory:
 
 async def run(s, itunes, deezer=AVA_DEEZER, now=NOW, directory=None, sweep=True):
     ntfy = FakeNtfy()
-    lines = await run_check(s, FakeDeezer(deezer), now, ntfy, itunes, None, directory, sweep)
+    lines = await run_check(s, FakeDeezer(deezer), now, ntfy, itunes, None, directory or VerifiedAccounts(), sweep)
     return ntfy, lines
 
 
@@ -246,7 +250,7 @@ DAY = datetime(2026, 12, 4, 9, 17, tzinfo=ROME)
 
 
 async def check(s, itunes, ntfy, deezer=AVA_DEEZER, now=NOW):
-    return await run_check(s, FakeDeezer(deezer), now, ntfy, itunes)
+    return await run_check(s, FakeDeezer(deezer), now, ntfy, itunes, directory=VerifiedAccounts())
 
 
 async def test_an_announcement_is_not_lost_if_the_run_stops_before_telling():
@@ -371,18 +375,23 @@ async def test_an_account_with_the_email_not_confirmed_gets_nothing_but_keeps_it
     assert "| Account eliminati: dati cancellati | 0 |" in lines
 
 
-async def test_if_the_accounts_cannot_be_read_nothing_is_deleted_and_everyone_is_told():
+async def test_if_the_accounts_cannot_be_read_nothing_is_deleted_or_sent():
     s = with_another_person()
     ntfy, lines = await run(s, FakeItunes(NEW_ALBUM), directory=FakeDirectory({}, broken=True))
     assert f"utenti/ex/artisti/{AVA}" in s.docs
-    assert len(ntfy.sent) == 2
+    assert ntfy.sent == []
+    assert not any("/anteprime/" in path for path in s.docs)
+    ntfy, _ = await run(s, FakeItunes(NEW_ALBUM), directory=FakeDirectory({"vincenzo": True}))
+    assert len(ntfy.sent) == 1
     assert any("Elenco degli account di Firebase non letto" in line for line in lines)
 
 
 async def test_an_empty_list_of_accounts_deletes_nothing():
     # Nobody at all is more likely a wrong project than everyone gone
     s = with_another_person()
-    _, lines = await run(s, FakeItunes(NEW_ALBUM), directory=FakeDirectory({}))
+    before = dict(s.docs)
+    ntfy, lines = await run(s, FakeItunes(NEW_ALBUM), directory=FakeDirectory({}))
+    assert not ntfy.sent and s.docs == before
     assert "utenti/vincenzo" in s.docs and f"utenti/ex/artisti/{AVA}" in s.docs
     assert "| Account eliminati: dati cancellati | 0 |" in lines
     assert any("Elenco degli account di Firebase non letto" in line for line in lines)
@@ -394,3 +403,100 @@ async def test_a_reminder_for_an_unconfirmed_account_is_not_counted_as_sent():
     ntfy, lines = await run(s, FakeItunes(NEW_ALBUM), now=DAY, directory=FakeDirectory({"vincenzo": True, "ex": False}))
     assert ntfy.sent == []
     assert "| Promemoria «esce oggi» | 0 |" in lines
+
+
+async def test_recheck_weak_legacy_match_and_keep_bare_id():
+    s = store()
+    s.docs[f"visti/{AVA}"].update(itunes_id=17, itunes_comuni=1)
+    itunes = FakeItunes(AVA_ITUNES_OLD)
+    await run(s, itunes)
+    assert s.docs[f"visti/{AVA}"]["itunes_id"] == ITUNES_AVA
+    s = store()
+    s.docs[f"visti/{AVA}"]["itunes_id"] = ITUNES_AVA
+    await run(s, itunes)
+    assert itunes.searches == 1
+    await run(s, itunes, now=NOW + timedelta(days=31))
+    assert itunes.searches == 2
+
+
+async def test_one_lookup_per_match_and_oldest_preview_first(monkeypatch):
+    clock = [0]
+    monkeypatch.setattr("app.controllo.monotonic", lambda: clock[0])
+    lookups = []
+
+    class Slow(FakeItunes):
+        async def artist_releases(self, artist_id):
+            lookups.append(artist_id)
+            clock[0] += 575
+            return self.releases
+
+    s = store(extra={"utenti/vincenzo/artisti/9": {"nome": "Altro", "lista": "controllare"},
+                     "visti/9": {"itunes_id": 88, "ids": ["1", "2", "3"]}})
+    itunes = Slow(AVA_ITUNES_OLD)
+    ntfy, lines = await run(s, itunes, AVA_DEEZER + [deezer_rel(3, "Nuovo", NOW.date().isoformat())])
+    assert len(ntfy.sent) == 1 and "3" in s.docs[f"visti/{AVA}"]["ids"]
+    assert lookups == [ITUNES_AVA]
+    assert "| Controlli iTunes rimandati | 1 |" in lines
+    await run(s, itunes, now=NOW + timedelta(hours=3))
+    assert lookups == [ITUNES_AVA, 88]
+
+
+@pytest.mark.parametrize("change", [None, {"lista": "archivio"}, {"lista": "controllare", "tipi_avviso": ["single"]}])
+async def test_reminder_and_pending_announcement_respect_current_preferences(change):
+    s = store(extra={"utenti/vincenzo/anteprime/950": {**ANNOUNCED, "da_riprovare": True}})
+    path = f"utenti/vincenzo/artisti/{AVA}"
+    if change is None:
+        del s.docs[path]
+    else:
+        s.docs[path].update(change)
+    ntfy, _ = await run(s, FakeItunes(NEW_ALBUM), now=DAY)
+    assert not ntfy.sent
+    assert s.docs["utenti/vincenzo/anteprime/950"]["promemoria"] is None
+
+
+async def test_preferences_changed_during_check():
+    s = store(extra={"utenti/vincenzo/anteprime/950": dict(ANNOUNCED)})
+
+    class Changed(FakeItunes):
+        async def artist_releases(self, artist_id):
+            s.docs[f"utenti/vincenzo/artisti/{AVA}"] = {"lista": "archivio"}
+            return self.releases
+
+    ntfy, _ = await run(s, Changed(NEW_ALBUM), now=DAY)
+    assert not ntfy.sent
+
+
+def test_same_title_other_artist_or_type_still_notified():
+    from app.anteprime import announced_titles_around
+    from app.controllo import NewRelease, UserNews, release_notifications
+
+    song = deezer_rel(3, "Tonight", "2026-12-04")
+    album = deezer_rel(4, "Tonight", "2026-12-04", "album")
+    keys = announced_titles_around({"1": {**ANNOUNCED, "titolo": "Tonight"}}, DAY.date())
+    news = UserNews(releases=[NewRelease(FollowedArtist(AVA, "Ava Max"), song, "single"),
+                              NewRelease(FollowedArtist("2", "Delta"), album, "album")], skip_titles=keys)
+    assert len(release_notifications(news, DAY)) == 2
+
+
+def test_guest_and_lead_share_a_single_notification_or_reminder():
+    from app.anteprime import announced_titles_around
+    from app.controllo import NewRelease, UserNews, release_notifications
+
+    song = deezer_rel(3, "Tonight (feat. Delta)", "2026-12-04")
+    news = UserNews(releases=[NewRelease(FollowedArtist("2", "Delta"), song, "featuring"),
+                              NewRelease(FollowedArtist(AVA, "Ava Max"), song, "single")])
+    assert len(release_notifications(news, DAY)) == 1
+    doc = {**ANNOUNCED, "titolo": "Tonight", "tipo": "single"}
+    news.skip_titles = announced_titles_around({"1": doc}, DAY.date())
+    assert release_notifications(news, DAY) == []
+
+
+async def test_slow_reminder_queue_still_leaves_time_for_releases(monkeypatch):
+    s = store(extra={"utenti/vincenzo/anteprime/950": dict(ANNOUNCED)})
+    monkeypatch.setattr("app.controllo.QUEUE_UNTIL", 0)
+    deezer = AVA_DEEZER + [deezer_rel(3, "Altro", DAY.date().isoformat())]
+    ntfy, lines = await run(s, FakeItunes(NEW_ALBUM), deezer, now=DAY)
+    assert [n.title for n in ntfy.sent] == ["Nuovo singolo: Ava Max"]
+    assert s.docs["utenti/vincenzo/anteprime/950"]["promemoria"] is None
+    assert "| Annunci e promemoria rimandati | 1 |" in lines
+    assert "3" in s.docs[f"visti/{AVA}"]["ids"]

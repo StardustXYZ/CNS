@@ -44,8 +44,8 @@ async def check_one(deezer, itunes, query: str, today: date) -> Result:
     calls_before = itunes.calls
     try:
         found = best_match(query, await deezer.search_artists(query))
-        titles = [r.title for r in await deezer.artist_releases(found.id)] if found else []
-        result.artist, result.releases, result.overlap = await match_artist(itunes, query, titles)
+        catalog = await deezer.artist_releases(found.id) if found else []
+        result.artist, result.releases, result.overlap = await match_artist(itunes, query, [r.title for r in catalog], catalog)
         result.announced = upcoming(result.releases, today)
         if result.artist is None:
             result.error = "nessun artista con questo nome su iTunes"

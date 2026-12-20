@@ -3,6 +3,7 @@
 // ("a" = ascoltato, "s" = saltato). The key is the one of the merged release in
 // discografia.js (kind + title without version marks), so a new remix of a release already
 // listened to does not come back in the queue. Pure functions, no network.
+import { normalize } from "./deezer.js";
 import { arrange } from "./discografia.js";
 
 export const LISTENED = "a";
@@ -10,8 +11,25 @@ export const SKIPPED = "s";
 // What a discography to catch up holds by default: compilations are left out
 export const DEFAULT_KINDS = ["album", "ep", "single", "featuring"];
 
+// Old web keys may contain e.g. "straße" where Android saved "strasse".
+// Keep the original paths for deletion. Leave arbitrary backup keys untouched.
+function bookmarkKey(key) {
+    if (!/[^\x00-\x7F]/.test(key)) return key;
+    return key.replace(/^([a-z]+\|)([\p{L}\p{N} ]+)$/u, (_, family, title) => family + normalize(title));
+}
+
+export function marksByKey(raw = {}) {
+    const marks = {};
+    for (const [key, mark] of Object.entries(raw)) {
+        const k = bookmarkKey(key);
+        if (!Object.hasOwn(marks, k) || mark?.t >= marks[k]?.t) marks[k] = mark;
+    }
+    return marks;
+}
+
 /** The queue of an artist: the releases of the chosen kinds, oldest first, split in done and to do. */
 export function queueOf(groups, fatte = {}, kinds = DEFAULT_KINDS) {
+    fatte = marksByKey(fatte);
     const all = arrange(groups.filter((g) => kinds.includes(g.kind)), "", true);
     const pending = all.filter((g) => !fatte[g.key]);
     const listened = all.filter((g) => fatte[g.key]?.s === LISTENED).length;
@@ -57,4 +75,38 @@ export function unmark(fatte, key) {
 export function progress(queue) {
     const done = queue.listened + queue.skipped;
     return { done, total: queue.total, percent: queue.total ? Math.round((done / queue.total) * 100) : 0 };
+}
+
+// Keep concurrent edits to other releases and songs, including keys containing dots.
+export function artistChanges({ FieldPath, deleteField }, fields, before) {
+    const args = [];
+    const sameMark = (a, b) => a === b || (a && b && a.s === b.s && a.t === b.t);
+    function diff(path, old, next) {
+        for (const key of new Set([...Object.keys(old), ...Object.keys(next)])) {
+            const value = next[key];
+            if (path[0] === "canzoni" && path.length === 1) {
+                diff([...path, key], old[key] || {}, value || {});
+            } else if (old[key] !== value) {
+                if (path[0] === "fatte" && sameMark(old[key], value)) continue;
+                args.push(new FieldPath(...path, key), Object.hasOwn(next, key) ? value : deleteField());
+            }
+        }
+    }
+    for (const [name, value] of Object.entries(fields)) {
+        if (name === "fatte") {
+            const raw = before.fatte || {};
+            const old = marksByKey(raw);
+            const next = marksByKey(value);
+            for (const key of Object.keys(raw)) {
+                const k = bookmarkKey(key);
+                if (k !== key && !sameMark(old[k], next[k])) args.push(new FieldPath(name, key), deleteField());
+            }
+            for (const k of Object.keys(old)) {
+                if (!Object.hasOwn(raw, k) && !Object.hasOwn(next, k)) delete old[k];
+            }
+            diff([name], old, next);
+        } else if (name === "canzoni") diff([name], before[name] || {}, value);
+        else args.push(new FieldPath(name), value);
+    }
+    return args;
 }

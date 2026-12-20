@@ -11,9 +11,10 @@ import httpx
 import pytest
 
 from app import controllo
+from tests.conftest import VerifiedAccounts
 from app.controllo import Report, UserNews, phones_by_user, run_check, tell_user
 from app.prova_notifiche import check_api, send_test
-from app.services.deezer import DeezerRelease
+from app.services.deezer import DeezerArtist, DeezerRelease
 from app.services.fcm import CHANNEL_DEFAULT, CHANNEL_QUIET, FcmClient, PushError, fcm_message
 from app.services.ntfy import PRIORITY_QUIET, Notification
 
@@ -193,6 +194,9 @@ def test_senza_ntfy_e_senza_telefoni_resta_solo_in_novita():
 
 def test_il_giro_completo_manda_anche_ai_telefoni():
     class Deezer:
+        async def get_artist(self, artist_id):
+            return DeezerArtist(artist_id, "Ava Max")
+
         async def artist_releases(self, artist_id):
             return [release(1, "Vecchia", "2020-01-01"), release(2, "Nuova", "2026-11-14")]
 
@@ -204,7 +208,7 @@ def test_il_giro_completo_manda_anche_ai_telefoni():
         docs={"visti/1": {"ids": ["1"], "chiavi": ["single|vecchia"]}, "utenti/a": {}},
     )
     push = FakePush()
-    lines = run(run_check(db, Deezer(), DAY, FakeNtfy(), None, push))
+    lines = run(run_check(db, Deezer(), DAY, FakeNtfy(), None, push, directory=VerifiedAccounts()))
     assert push.sent == [("tok", "Nuovo singolo: Ava Max")]
     assert "| Telefoni con l'app Android | 1 |" in lines
     assert "| Notifiche inviate all'app | 1 |" in lines

@@ -1,3 +1,5 @@
+import { artistChanges } from "./segnalibro.js";
+
 // Firebase for CNS: Google sign-in and Firestore.
 // The SDK is loaded when needed from Google's servers (the service worker keeps a copy for
 // offline use): if it cannot be loaded, the app still opens and just says so.
@@ -162,10 +164,11 @@ export async function addArtist(uid, artist, lista) {
     }, { merge: true });
 }
 
-/** Change some fields of a saved artist (list, note). */
-export async function updateArtist(uid, id, fields) {
+/** Change some fields of a saved artist (list, note); ``before`` is needed to save fatte and canzoni key by key. */
+export async function updateArtist(uid, id, fields, before) {
     const { db, storeMod } = sdk;
-    await storeMod.updateDoc(storeMod.doc(db, artistsPath(uid), id), fields);
+    const args = artistChanges(storeMod, fields, before);
+    if (args.length) await storeMod.updateDoc(storeMod.doc(db, artistsPath(uid), id), ...args);
 }
 
 export async function removeArtist(uid, id) {

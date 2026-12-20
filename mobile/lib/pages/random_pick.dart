@@ -131,7 +131,7 @@ class _RandomPickState extends State<_RandomPick> {
                     onPressed: () async {
                       final now = widget.now?.call() ?? DateTime.now().millisecondsSinceEpoch;
                       final fatte = mark(pick.artist.fatte, pick.group.key, listened, now);
-                      if (await attempt(context, () => store.update(pick.artist.id, {'fatte': fatteToJson(fatte)})) &&
+                      if (await attempt(context, () => store.updateProgress(pick.artist, {'fatte': fatte})) &&
                           context.mounted) {
                         say(context, '${pick.group.main.title} segnata come ascoltata.');
                       }

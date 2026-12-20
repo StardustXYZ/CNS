@@ -17,6 +17,8 @@ import 'fake_account.dart';
 class FakeArtistsBackend implements ArtistsBackend {
   final docs = <String, Map<String, Map<String, dynamic>>>{}; // uid -> id -> document
   final _changes = StreamController<String>.broadcast();
+  @override
+  bool synced = true;
   int writes = 0;
 
   List<SavedArtist> _list(String uid) => [for (final e in (docs[uid] ?? {}).entries) SavedArtist.fromMap(e.key, e.value)];
@@ -48,9 +50,24 @@ class FakeArtistsBackend implements ArtistsBackend {
   Future<void> move(String uid, String id, String lista) => update(uid, id, {'lista': lista});
 
   @override
-  Future<void> update(String uid, String id, Map<String, dynamic> fields) async {
+  Future<void> update(String uid, String id, Map<String, dynamic> fields,
+      {Map<List<String>, Object?> changes = const {}}) async {
     writes++;
-    docs[uid]![id] = {...docs[uid]![id]!, ...fields};
+    final doc = {...docs[uid]![id]!, ...fields};
+    for (final e in changes.entries) {
+      var map = doc;
+      for (final key in e.key.take(e.key.length - 1)) {
+        final child = Map<String, dynamic>.from(map[key] as Map? ?? {});
+        map[key] = child;
+        map = child;
+      }
+      if (e.value == null) {
+        map.remove(e.key.last);
+      } else {
+        map[e.key.last] = e.value;
+      }
+    }
+    docs[uid]![id] = doc;
     _changes.add(uid);
   }
 
@@ -109,6 +126,9 @@ class FakeDeezer implements DeezerApi {
   Future<String> resolveLink(String link) async => 'https://www.deezer.com/it/profile/2529?utm=share';
 
   @override
+  Future<List<String>> topTitles(String artistId) async => ['Brano $artistId'];
+
+  @override
   Future<List<Track>> tracks(String releaseId) async => trackLists[releaseId] ?? const [];
 
   @override
@@ -124,6 +144,8 @@ class FakeDeezer implements DeezerApi {
 
 /// Novità and In arrivo in memory, with live updates.
 class FakeNewsBackend implements NewsBackend {
+  @override
+  bool synced = true;
   final novita = <String, List<NewsItem>>{};
   final anteprime = <String, List<NewsItem>>{};
   final _changes = StreamController<String>.broadcast();
@@ -176,6 +198,14 @@ class FakeBackupBackend implements BackupBackend {
 
 /// Firebase Messaging on a phone, in memory.
 class FakePush implements PushBackend {
+  bool revoked = false;
+
+  @override
+  Future<void> revoke() async {
+    revoked = true;
+    currentToken = null;
+  }
+
   bool allowed = false; // what Android answers to the request
   bool granted = false; // already granted
   String? currentToken = 'token-1';
@@ -222,16 +252,26 @@ class FakePhones implements PhonesBackend {
   bool refuse = false; // as Firestore with rules that say no
 
   @override
-  Future<bool> hasPhone(String uid, String phone) async => phones[uid]?.containsKey(phone) ?? false;
+  Future<bool> hasPhone(String uid, String phone) async =>
+      pending == null ? phones[uid]?.containsKey(phone) ?? false : await pending!.future;
+
+  Completer<bool>? pending;
+  Completer<void>? saving;
+  Completer<void>? removing;
 
   @override
   Future<void> savePhone(String uid, String phone, String token) async {
     if (refuse) throw Exception('[cloud_firestore/permission-denied] The caller does not have permission.');
+    if (saving != null) await saving!.future;
     (phones[uid] ??= {})[phone] = token;
   }
 
   @override
-  Future<void> removePhone(String uid, String phone) async => phones[uid]?.remove(phone);
+  Future<void> removePhone(String uid, String phone) async {
+    if (removing != null) await removing!.future;
+    if (refuse) throw Exception('offline');
+    phones[uid]?.remove(phone);
+  }
 }
 
 /// The whole app with fakes: account, artists, Deezer and the copy of the discographies.

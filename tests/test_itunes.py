@@ -130,3 +130,35 @@ async def test_blocked_is_reported():
     async with client({"/search": httpx.Response(200, text="<html>no</html>")}) as itunes:
         with pytest.raises(ItunesError, match="non di iTunes"):
             await itunes.search_artists("X")
+
+
+async def test_tied_names_and_fifth_candidate():
+    artists = [ItunesArtist(i, "Delta") for i in range(1, 6)]
+    records = [ItunesRelease(i, t, "album", TODAY) for i, t in enumerate(["Home", "Away", "Back"])]
+    fake = FakeItunes(artists, {1: records[:2], 2: records[:2]})
+    assert await match_artist(fake, "Delta", ["Home", "Away"]) == (None, [], 0)
+    fake.releases[5] = records
+    assert (await match_artist(fake, "Delta", ["Home", "Away", "Back"]))[0].id == 5
+
+
+async def test_single_title_needs_date_and_type():
+    from app.services.deezer import DeezerRelease
+
+    catalog = [DeezerRelease(1, "Home", "single", TODAY)]
+    fake = FakeItunes([ItunesArtist(7, "Delta")], {7: [ItunesRelease(1, "Home", "album", TODAY)]})
+    assert (await match_artist(fake, "Delta", ["Home"], catalog))[0] is None
+    fake.releases[7] = [ItunesRelease(1, "Home", "single", TODAY)]
+    assert (await match_artist(fake, "Delta", ["Home"], catalog))[0].id == 7
+
+
+async def test_lookup_excludes_another_artist():
+    hit = album(1, "Home", "2026-01-01")
+    async with client({"/lookup": {"results": [{**hit, "artistId": 2}]}}) as itunes:
+        assert await itunes.artist_releases(1) == []
+
+
+async def test_lookup_rejects_mismatching_artist_header():
+    hits = [{"wrapperType": "artist", "artistId": 2}, album(1, "Home", "2026-01-01")]
+    async with client({"/lookup": {"results": hits}}) as itunes:
+        with pytest.raises(ItunesError):
+            await itunes.artist_releases(1)

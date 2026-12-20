@@ -173,6 +173,14 @@ void main() {
       expect(queueOf([], {}).finished, isFalse);
     });
 
+    test('le vecchie chiavi di entrambe le app contano una volta sola', () {
+      final releases = groupReleases([rel('Straße', '2020-01-01')], 'Delta');
+      final old = fatteFromJson({'single|straße': {'s': 'a', 't': 1}});
+      expect(queueOf(releases, old).listenedCount, 1);
+      expect(undoLast(old).$1, isEmpty);
+      expect(canzoniFromJson({'album|straße': {'œuvre#2': 1}}), {'album|strasse': {'oeuvre#2': 1}});
+    });
+
     test('lo stesso formato del web in Firestore', () {
       final fatte = fatteFromJson({
         'single|rise': {'s': 'a', 't': 1700000000000},

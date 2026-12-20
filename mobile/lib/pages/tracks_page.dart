@@ -123,9 +123,9 @@ class TracksPage extends StatelessWidget {
                 onChanged: (_) {
                   final (canzoni, fatte) = toggleSong(artist.canzoni, artist.fatte, group.key, keys[i], keys,
                       now?.call() ?? DateTime.now().millisecondsSinceEpoch);
-                  attempt(context, () => store.update(artist.id, {
-                        'canzoni': canzoniToJson(canzoni),
-                        'fatte': fatteToJson(fatte),
+                  attempt(context, () => store.updateProgress(artist, {
+                        'canzoni': canzoni,
+                        'fatte': fatte,
                       }));
                 },
               ));

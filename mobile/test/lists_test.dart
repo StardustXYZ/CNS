@@ -101,6 +101,28 @@ void main() {
     expect(find.text('Nessun artista da controllare per ora.'), findsOneWidget); // back to the list
   });
 
+  testWidgets('sceglie l’omonimo con meno fan dai brani, senza preselezione', (tester) async {
+    final app = await openApp(tester, before: (app) => app.deezer.catalogue.addAll([
+      deezerArtist('10', 'Delta', fans: 100),
+      deezerArtist('21', 'Delta', fans: 200),
+    ]));
+    await tester.tap(find.text('Importa'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Elenco di nomi'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField), 'Delta');
+    await tester.tap(find.text('Cerca su Deezer'));
+    await tester.pumpAndSettle(const Duration(milliseconds: 300));
+    expect(find.text('Aggiungi 0 artisti'), findsOneWidget);
+    expect(find.textContaining('Brano 21'), findsOneWidget);
+    await tester.tap(find.textContaining('Brano 10'));
+    await tester.pump();
+    await tester.tap(find.text('Aggiungi 1 artisti'));
+    await tester.pumpAndSettle();
+    expect(app.artistsBackend.saved('capo', '10'), isNotNull);
+    expect(app.artistsBackend.saved('capo', '21'), isNull);
+  });
+
   testWidgets("importa da un elenco: controllo, spunte e destinazione", (tester) async {
     final app = await openApp(tester, before: (app) => seed(app, [('13', 'Eminem', Lists.controllare)]));
     await tester.tap(find.text('Importa'));

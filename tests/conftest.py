@@ -39,3 +39,10 @@ def json_transport(routes: dict[str, object], log: list[httpx.Request] | None = 
         return httpx.Response(200, json=answer)
 
     return httpx.MockTransport(handler)
+
+
+class VerifiedAccounts:
+    """All owners in a test have confirmed accounts unless a test specifies otherwise."""
+
+    async def lookup(self, uids):
+        return dict.fromkeys(uids, True)

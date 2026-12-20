@@ -4,14 +4,18 @@ versions that are not news, notifications per person, report without names."""
 from __future__ import annotations
 
 from datetime import date, datetime
+from functools import partial
 from zoneinfo import ZoneInfo
 
 import pytest
 
-from app.controllo import MAX_ATTEMPTS, find_new, group_artists, run_check
+from app.controllo import MAX_ATTEMPTS, find_new, group_artists, run_check as scheduled_check
 from app.prova_firebase import STATUS_PATH
-from app.services.deezer import DeezerError, DeezerRelease
+from app.services.deezer import DeezerArtist, DeezerError, DeezerRelease
 from app.services.firestore import FirestoreError
+from tests.conftest import VerifiedAccounts
+
+run_check = partial(scheduled_check, directory=VerifiedAccounts())
 
 ROME = ZoneInfo("Europe/Rome")
 NOW = datetime(2026, 11, 13, 15, 17, tzinfo=ROME)
@@ -45,6 +49,9 @@ class FakeStore:
 class FakeDeezer:
     def __init__(self, discographies, broken=()):
         self.discographies, self.broken, self.calls = discographies, set(broken), []
+
+    async def get_artist(self, artist_id):
+        return DeezerArtist(artist_id, {AVA: "Ava Max", GAGA: "Lady Gaga", AMY: "Amy Lee"}[str(artist_id)])
 
     async def artist_releases(self, artist_id):
         self.calls.append(str(artist_id))
@@ -201,15 +208,17 @@ async def test_status_and_report_have_numbers_but_no_names_codes_or_topics():
         assert secret not in report
 
 
-async def test_without_the_list_of_accounts_everyone_with_data_is_told():
-    # The rules let only accounts with a confirmed e-mail write their artists: anyone found
-    # here gets the news, with no list of invited people
+async def test_no_auth_token_defers_everything_until_verified():
     store = store_with_history(
         [("vincenzo", AVA, "Ava Max", "controllare", {}), ("nuova", AVA, "Ava Max", "controllare", {})],
         {"utenti/nuova": {"ntfy": "argomento-della-nuova"}},
     )
     ntfy = FakeNtfy()
-    lines = await run_check(store, FakeDeezer({AVA: AVA_OLD + [rel(3, "Christmas Wonderland", "2026-11-06")]}), NOW, ntfy)
+    deezer = FakeDeezer({AVA: AVA_OLD + [AVA_NEW]})
+    before = dict(store.docs)
+    await scheduled_check(store, deezer, NOW, ntfy)
+    assert not ntfy.sent and store.docs == before
+    lines = await run_check(store, deezer, NOW, ntfy)
     assert sorted(topic for topic, _ in ntfy.sent) == ["argomento-della-nuova", "argomento-di-vincenzo"]
     assert "| Account con l'email non confermata (saltati) | 0 |" in lines
     assert not any("Elenco degli account" in line for line in lines)
@@ -375,3 +384,65 @@ async def test_an_unexpected_error_for_one_person_does_not_block_the_others():
     await run_check(store, deezer, NOW, second)
     assert [t for t, _ in second.sent] == ["argomento-dell-amica"]
     assert "3" in store.docs[f"visti/{AVA}"]["ids"]
+
+
+async def test_budget_saves_and_notifies_before_rotating(monkeypatch):
+    clock = [0]
+    monkeypatch.setattr("app.controllo.monotonic", lambda: clock[0])
+
+    class Slow(FakeDeezer):
+        async def artist_releases(self, artist_id):
+            clock[0] += 400
+            return await super().artist_releases(artist_id)
+
+    s = store_with_history([("vincenzo", AVA, "Ava Max", "controllare", {}),
+                            ("vincenzo", GAGA, "Lady Gaga", "controllare", {})])
+    deezer = Slow({AVA: AVA_OLD + [AVA_NEW], GAGA: GAGA_OLD})
+    ntfy = FakeNtfy()
+    lines = await run_check(s, deezer, NOW, ntfy)
+    assert len(ntfy.sent) == 1 and "3" in s.docs[f"visti/{AVA}"]["ids"]
+    assert "| Artisti rimandati su Deezer | 1 |" in lines
+    await run_check(s, deezer, NOW, ntfy)
+    assert deezer.calls == [AVA, GAGA]
+
+
+async def test_no_service_token_retries_registered_phones_only():
+    base = store_with_history([("vincenzo", AVA, "Ava Max", "controllare", {})], {"utenti/vincenzo": {}})
+    deezer = FakeDeezer({AVA: AVA_OLD + [AVA_NEW]})
+    store = PhoneStore(base.artists, base.docs)
+    await run_check(store, deezer, NOW, FakeNtfy())
+    assert store.docs["utenti/vincenzo/novita/3"]["da_riprovare"]
+    assert "3" not in store.docs[f"visti/{AVA}"]["ids"]
+    push = BrokenPush(broken=False)
+    await run_check(store, deezer, NOW, FakeNtfy(), push=push)
+    assert push.sent == [("tok", "Nuovo singolo: Ava Max")]
+    assert "3" in store.docs[f"visti/{AVA}"]["ids"]
+    await run_check(base, deezer, NOW, FakeNtfy())
+    assert "da_riprovare" not in base.docs["utenti/vincenzo/novita/3"]
+    store = PhoneStore(base.artists, store_with_history([]).docs)
+    for _ in range(MAX_ATTEMPTS):
+        await run_check(store, deezer, NOW, FakeNtfy())
+    assert "da_riprovare" not in store.docs["utenti/vincenzo/novita/3"]
+
+
+async def test_official_name_is_shared_and_cached_instead_of_the_first_followers_name():
+    s = store_with_history([("amica", AVA, "Nome sbagliato", "controllare", {}),
+                            ("vincenzo", AVA, "Altro nome", "controllare", {})])
+    s.docs[f"visti/{AVA}"]["nome"] = "Vecchio nome non verificato"
+    deezer = FakeDeezer({AVA: AVA_OLD + [rel(3, "BURN (feat. Ava Max)", "2026-11-06")]})
+    ntfy = FakeNtfy()
+    await run_check(s, deezer, NOW, ntfy)
+    assert [n.title for _, n in ntfy.sent] == ["Nuovo featuring: Ava Max"] * 2
+    assert s.docs[f"visti/{AVA}"]["nome"] == "Ava Max"
+
+    async def unexpected(artist_id):
+        pytest.fail("the verified name is cached")
+
+    deezer.get_artist = unexpected
+    await run_check(s, deezer, NOW, ntfy)
+
+
+def test_old_seen_key_still_covers_a_new_version():
+    artist = group_artists(artists(("v", AVA, "Ava Max", "controllare", {})))[AVA]
+    assert not find_new(artist, [rel(3, "Straße (Live)", "2026-11-06")],
+                        {"chiavi": ["single|straße"]}, NOW.date())

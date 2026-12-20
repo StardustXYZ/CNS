@@ -2,12 +2,13 @@ import 'deezer.dart';
 
 /// One line of the import: what was asked, what Deezer found, and whether it goes in.
 class ImportCandidate {
-  ImportCandidate({required this.query, this.artist, this.exact = false, bool? selected})
-      : selected = selected ?? (artist != null && exact);
+  ImportCandidate({required this.query, this.artist, this.exact = false, this.titles, bool? selected})
+      : selected = selected ?? (artist != null && exact && titles == null);
 
   final String query; // the name written in the list ("" for the artists of a profile)
   final DeezerArtist? artist; // null: not found
   final bool exact; // Deezer's name is the same as the written one (or it comes from a profile)
+  final List<String>? titles; // only for artists with the same name
   bool selected;
 }
 
@@ -43,8 +44,23 @@ Future<List<ImportCandidate>> findByNames(
     if (i > 0) await Future<void>.delayed(pause);
     final name = names[i];
     final results = await deezer.searchArtists(name, limit: 10);
-    final best = results.isEmpty ? null : results.first;
-    found.add(ImportCandidate(query: name, artist: best, exact: best != null && isExactMatch(name, best)));
+    final exact = {for (final a in results) if (isExactMatch(name, a)) a.id: a};
+    if (exact.length > 1) {
+      for (final a in exact.values) {
+        if (cancelled?.call() ?? false) return found;
+        await Future<void>.delayed(pause);
+        var titles = <String>[];
+        try {
+          titles = await deezer.topTitles(a.id);
+        } on DeezerError {
+          // The photo, id and fan count still help when the songs are unavailable.
+        }
+        found.add(ImportCandidate(query: name, artist: a, exact: true, titles: titles));
+      }
+    } else {
+      final best = exact.isNotEmpty ? exact.values.first : results.firstOrNull;
+      found.add(ImportCandidate(query: name, artist: best, exact: exact.isNotEmpty));
+    }
     onProgress?.call(i + 1, names.length);
   }
   return found;

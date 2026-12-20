@@ -76,3 +76,28 @@ test("i tipi scelti decidono cosa entra nella coda", () => {
     assert.deepEqual(q.all.map((g) => g.main.title), ["Arcane League of Legends (Soundtrack from the Animated Series)"]);
     assert.equal(queueOf([], {}).finished, false); // nothing to catch up is not "finished"
 });
+
+test("scrive solo le differenze, anche per Annulla e titoli con punti", async () => {
+    const { artistChanges } = await import("../segnalibro.js");
+    const sdk = { FieldPath: class { constructor(...keys) { return keys; } }, deleteField: () => null };
+    const key = "album|a.b/[c]";
+    const fatte = mark({}, "old", LISTENED, 1);
+    const next = mark(fatte, key, SKIPPED, 2);
+    assert.deepEqual(artistChanges(sdk, { fatte: structuredClone(fatte) }, { fatte }), []);
+    assert.deepEqual(artistChanges(sdk, { fatte: next }, { fatte }), [["fatte", key], next[key]]);
+    assert.deepEqual(artistChanges(sdk, { fatte: undoLast(next).fatte }, { fatte: next }), [["fatte", key], null]);
+    const before = { canzoni: { [key]: { x: 1, "b.c": 2 } } };
+    assert.deepEqual(artistChanges(sdk, { canzoni: { [key]: { x: 1 } } }, before), [["canzoni", key, "b.c"], null]);
+});
+
+test("segnalibro precedente del web e di Android, compreso Annulla", async () => {
+    const { artistChanges, marksByKey } = await import("../segnalibro.js");
+    const groups = groupReleases([rel("Straße", "2020-01-01")], "Delta");
+    const fatte = mark({}, "single|straße", LISTENED, 1);
+    assert.equal(queueOf(groups, fatte).listened, 1);
+    assert.equal(queueOf(groups, mark({}, "single|strasse")).listened, 1);
+    const sdk = { FieldPath: class { constructor(...keys) { return keys; } }, deleteField: () => null };
+    assert.deepEqual(artistChanges(sdk, { fatte: structuredClone(marksByKey(fatte)) }, { fatte }), []);
+    const next = undoLast(marksByKey(fatte)).fatte;
+    assert.deepEqual(artistChanges(sdk, { fatte: next }, { fatte }), [["fatte", "single|straße"], null]);
+});

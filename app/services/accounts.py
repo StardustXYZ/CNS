@@ -53,8 +53,15 @@ class AuthClient:
                 raise AccountsError(f"Firebase Authentication non risponde ({type(err).__name__})") from err
             if resp.status_code >= 400:
                 raise AccountsError(f"Firebase Authentication ha risposto con HTTP {resp.status_code}")
-            for user in resp.json().get("users", []):
-                uid = user.get("localId")
-                if isinstance(uid, str):
-                    found[uid] = bool(user.get("emailVerified"))
+            try:
+                payload = resp.json()
+            except ValueError as err:
+                raise AccountsError("Elenco degli account non leggibile") from err
+            if not isinstance(payload, dict) or not isinstance(payload.get("users", []), list) or "error" in payload:
+                raise AccountsError("Elenco degli account non valido")
+            for user in payload.get("users", []):
+                uid = user.get("localId") if isinstance(user, dict) else None
+                if not isinstance(uid, str) or uid not in uids[start:start + LOOKUP_BATCH]:
+                    raise AccountsError("Account non riconosciuto")
+                found[uid] = user.get("emailVerified") is True
         return found

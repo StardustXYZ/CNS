@@ -77,6 +77,7 @@ class SavedArtist {
 
 /// Firestore behind an interface, so the tests can do without it.
 abstract class ArtistsBackend {
+  bool get synced;
   Stream<List<SavedArtist>> watch(String uid);
 
   /// Adds artists found on Deezer to a list, all together (the import adds many).
@@ -84,7 +85,8 @@ abstract class ArtistsBackend {
   Future<void> move(String uid, String id, String lista);
 
   /// Changes some fields (list, note, bookmark, alerts…); the others stay.
-  Future<void> update(String uid, String id, Map<String, dynamic> fields);
+  Future<void> update(String uid, String id, Map<String, dynamic> fields,
+      {Map<List<String>, Object?> changes = const {}});
   Future<void> remove(String uid, String id);
 }
 
@@ -101,6 +103,8 @@ class ArtistStore extends ChangeNotifier {
   final ArtistsBackend? _backend;
   StreamSubscription<List<SavedArtist>>? _sub;
   String? _uid;
+
+  bool get readyForBackup => state == LoadState.ok && _backend?.synced == true;
 
   LoadState state = LoadState.idle;
   List<SavedArtist> all = const [];
@@ -179,6 +183,59 @@ class ArtistStore extends ChangeNotifier {
 
   Future<void> move(String id, String lista) => _run((b, uid) => b.move(uid, id, lista));
   Future<void> update(String id, Map<String, dynamic> fields) => _run((b, uid) => b.update(uid, id, fields));
+  Future<void> updateProgress(SavedArtist before, Map<String, dynamic> fields) async {
+    final changes = <List<String>, Object?>{};
+    final other = {...fields};
+    final marks = other.remove('fatte') as Fatte?;
+    if (marks != null) {
+      final old = before.fatte;
+      final raw = before.data['fatte'];
+      if (raw is Map) {
+        for (final key in raw.keys.whereType<String>()) {
+          final k = bookmarkKey(key);
+          if (key != k && (old[k]?.state != marks[k]?.state || old[k]?.time != marks[k]?.time)) {
+            changes[['fatte', key]] = null;
+          }
+        }
+      }
+      for (final k in {...old.keys, ...marks.keys}) {
+        if (old[k]?.state != marks[k]?.state || old[k]?.time != marks[k]?.time) {
+          if (marks[k] != null || raw is! Map || raw.containsKey(k)) changes[['fatte', k]] = marks[k]?.toJson();
+        }
+      }
+    }
+    final songs = other.remove('canzoni') as Canzoni?;
+    if (songs != null) {
+      final old = before.canzoni;
+      final raw = before.data['canzoni'];
+      if (raw is Map) {
+        for (final key in raw.keys.whereType<String>()) {
+          final k = bookmarkKey(key);
+          final ticks = raw[key];
+          if (ticks is! Map) continue;
+          for (final tick in ticks.keys.whereType<String>()) {
+            final song = savedTrackKey(tick);
+            if ((k != key || tick != song) && old[k]?[song] != songs[k]?[song]) {
+              changes[['canzoni', key, tick]] = null;
+            }
+          }
+        }
+      }
+      for (final k in {...old.keys, ...songs.keys}) {
+        for (final song in {...?old[k]?.keys, ...?songs[k]?.keys}) {
+          if (old[k]?[song] == songs[k]?[song]) continue;
+          final ticks = raw is Map ? raw[k] : null;
+          if (songs[k]?[song] != null || (ticks is Map && ticks.containsKey(song))) {
+            changes[['canzoni', k, song]] = songs[k]?[song];
+          }
+        }
+      }
+    }
+    if (changes.isNotEmpty || other.isNotEmpty) {
+      await _run((b, uid) => b.update(uid, before.id, other, changes: changes));
+    }
+  }
+
   Future<void> remove(String id) => _run((b, uid) => b.remove(uid, id));
 
   @override

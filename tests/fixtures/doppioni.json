@@ -26,6 +26,11 @@
     ["Sweet but Psycho", "Ava Max", false]
   ],
   "chiave": [
+    ["Straße", "single", "Delta", "single|strasse"],
+    ["Æsir, Œuvre, Ø, Łódź, ı", "album", "Delta", "album|aesir oeuvre o lodz i"],
+    ["Café, Huế, İ", "single", "Delta", "single|cafe hue i"],
+    ["Ｆｌｏｗ １２ ﬃ", "album", "Delta", "album|flow 12 ffi"],
+    ["ΟΣ ος Σ", "single", "Delta", "single|οσ οσ σ"],
     ["Sweet but Psycho (Paul Morrell Remix)", "single", "Ava Max", "single|sweet but psycho"],
     ["Sweet but Psycho", "single", "Ava Max", "single|sweet but psycho"],
     ["Heaven & Hell (Deluxe)", "album", "Ava Max", "album|heaven hell"],

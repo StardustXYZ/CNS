@@ -33,6 +33,7 @@ import os
 import re
 import sys
 import time
+from time import monotonic
 from typing import Awaitable, Callable, NamedTuple
 from zoneinfo import ZoneInfo
 
@@ -40,19 +41,28 @@ from app.config import settings
 from app.prova_firebase import STATUS_PATH, run_url
 from app.services.accounts import AUTH_SCOPES, AccountDirectory, AccountsError, AuthClient
 from app.services.deezer import DeezerClient, DeezerError, DeezerRelease, DiscographySource
-from app.services.discografia import KINDS, group_key, kind_of
+from app.services.discografia import KINDS, group_key, kind_of, normalize
 from app.services.fcm import FCM_SCOPES, FcmClient, PushSender
 from app.services.firestore import (
     DocumentStore, FirestoreClient, FirestoreError, service_account_info, service_account_token,
 )
 from app.anteprime import (
-    announced_titles_around, announcement_document, is_due_today, is_expired, itunes_fields, itunes_id_for, title_key,
+    announced_titles_around, announcement_document, is_due_today, is_expired, itunes_fields, itunes_id_for, announcement_key,
 )
 from app.services.itunes import ItunesClient, ItunesError, ReleaseSource, upcoming
 from app.services.ntfy import (
     NotificationSender, NtfyClient, announce_notification, list_notification, release_notification,
     reminder_notification, spotify_search_url, summary_notification,
 )
+
+# Seconds from the start of the job (including setup). Leave time for delivery and saving.
+DEEZER_UNTIL = 390
+ITUNES_UNTIL = 570
+QUEUE_UNTIL = 600
+DELIVERY_UNTIL = 720
+SAVE_UNTIL = 810
+ROTATION_PATH = "config/turno_controllo"
+ACCOUNTS_UNREAD = "❌ Elenco degli account di Firebase non letto o vuoto. Avvisi e pulizia rimandati."
 
 LISTS_TO_CHECK = ("controllare", "recuperando")  # new releases matter in both; "archivio" is left alone
 NOTIFY_LIST = "controllare"  # only these get a notification; in Recuperando they go to the end of the queue
@@ -92,7 +102,7 @@ def group_artists(documents: list[tuple[str, dict]]) -> dict[str, FollowedArtist
         if len(parts) != 4 or parts[0] != "utenti" or parts[2] != "artisti" or not parts[3].isdigit():
             continue  # a collection called "artisti" somewhere else: not ours
         uid, artist_id = parts[1], parts[3]
-        artist = artists.setdefault(artist_id, FollowedArtist(artist_id, str(data.get("nome") or "")))
+        artist = artists.setdefault(artist_id, FollowedArtist(artist_id, ""))
         artist.followers[uid] = data
     return artists
 
@@ -107,6 +117,10 @@ def find_new(artist: FollowedArtist, releases: list[DeezerRelease], seen: dict, 
     """The releases worth announcing: not seen, not a version of one seen, recent; one per release."""
     seen_ids = {str(i) for i in seen.get("ids", [])}
     seen_keys = set(seen.get("chiavi", []))
+    for key in list(seen_keys):
+        family, sep, title = key.partition("|")
+        if sep and not title.isascii():
+            seen_keys.add(f"{family}|{normalize(title)}")
     news: dict[str, NewRelease] = {}
     for release in sorted(releases, key=lambda r: (r.release_date or date.max, r.id)):
         if str(release.id) in seen_ids:
@@ -152,6 +166,11 @@ def novita_document(item: NewRelease, now: datetime) -> dict:
 @dataclass
 class Report:
     checked: int = 0
+    postponed: int = 0
+    previews_postponed: int = 0
+    alerts_postponed: int = 0
+    cursor: str = ""
+    unfinished: int = 0
     first_time: int = 0
     deezer_errors: int = 0
     new_releases: int = 0
@@ -167,7 +186,6 @@ class Report:
     reminders: int = 0
     not_admitted: int = 0  # accounts with the e-mail not confirmed (the rules keep them out anyway)
     accounts_removed: int = 0  # accounts that no longer exist: their data deleted
-    accounts_unread: bool = False  # the list of accounts could not be read: no cleanup this run
     phones: int = 0  # phones registered in the Android app
     push_sent: int = 0
     push_errors: int = 0
@@ -183,7 +201,7 @@ class UserNews:
     announced_keys: list[str] = field(default_factory=list)  # their iTunes ids, in the same order
     reminders: list[dict] = field(default_factory=list)  # announcements coming out today
     reminder_keys: list[str] = field(default_factory=list)  # their iTunes ids, in the same order
-    skip_titles: set[str] = field(default_factory=set)  # announced titles: no second notification from Deezer
+    skip_titles: set[tuple[str, str, str]] = field(default_factory=set)  # announced titles: no second notification from Deezer
 
     def __bool__(self) -> bool:
         return bool(self.releases or self.announced or self.reminders)
@@ -192,7 +210,15 @@ class UserNews:
 def release_notifications(news: UserNews, now: datetime) -> list:
     """The notifications of the new releases: one each up to 3, else one together."""
     novita = settings.APP_URL.rstrip("/") + "/#/novita"  # "Apri l'app" opens Novità
-    releases = [n for n in news.releases if title_key(n.release.title) not in news.skip_titles]
+    # One Deezer id can appear under both the lead artist and a guest. An announcement
+    # for either covers the whole release, even if the guest was visited first.
+    covered = {n.release.id for n in news.releases
+               if announcement_key(n.artist.id, n.release.title, n.release.record_type) in news.skip_titles}
+    releases = []
+    for item in news.releases:
+        if item.release.id not in covered:
+            releases.append(item)
+            covered.add(item.release.id)
     if len(releases) <= MAX_SINGLE_NOTIFICATIONS:
         return [release_notification(n.artist.name, n.release, now, app_url=novita) for n in releases]
     return [summary_notification([(n.artist.name, n.release) for n in releases], now)]
@@ -219,10 +245,8 @@ def announcement_notifications(news: UserNews, now: datetime) -> list:
 
 
 def is_admitted(uid: str, accounts: dict[str, bool] | None) -> bool:
-    """Whether the person is to be told: anyone whose account exists with a confirmed e-mail
-    (``accounts``: user code -> e-mail confirmed). Without the list of accounts (not read this
-    run) everyone with data counts: the rules let only confirmed accounts write them."""
-    return True if accounts is None else accounts.get(uid, False)
+    """Only accounts known to exist with a confirmed e-mail can be told."""
+    return accounts is not None and accounts.get(uid, False)
 
 
 class Delivery(NamedTuple):
@@ -254,6 +278,12 @@ async def send_notifications(db: DocumentStore, release_part: list, other_part: 
                     failed.add(CHANNEL_NTFY)
                 else:
                     other_failed = True
+    if phones and push is None:
+        # No service token this run. Only registered phones need a retry.
+        if release_part and CHANNEL_PHONES not in done_before:
+            failed.add(CHANNEL_PHONES)
+        report.push_errors += len(phones) * (len(other_part) + (len(release_part) if CHANNEL_PHONES in failed else 0))
+        return failed, other_failed or bool(other_part)
     for path, token in phones:
         for notification in ([] if CHANNEL_PHONES in done_before else release_part) + other_part:
             try:
@@ -318,7 +348,7 @@ async def tell_user(db: DocumentStore, uid: str, news: UserNews, now: datetime,
     # Channels (ntfy, phones) that already got the releases in an earlier run: not told twice
     done_before = set.intersection(*(channels_done.get(str(i.release.id), set()) for i in pending)) if pending else set()
     topic = str(settings_doc.get("ntfy") or "").strip()
-    phones = phones if push else []
+    phones = phones or []
     failed, other_failed = await send_notifications(
         db, release_part, other_part, done_before, sender_for(topic) if TOPIC_PATTERN.match(topic) else None,
         phones, push, report)
@@ -404,8 +434,8 @@ async def check_announcements(db: DocumentStore, itunes: ReleaseSource, artist: 
     closes it, so an announcement is never lost between saving and telling. Returns the iTunes
     fields to keep with the releases already seen."""
     try:
-        itunes_id, fields = await itunes_id_for(itunes, artist.name, [r.title for r in releases], seen, now)
-        coming = upcoming(await itunes.artist_releases(itunes_id), now.date()) if itunes_id else []
+        itunes_id, fields, catalog = await itunes_id_for(itunes, artist.name, releases, seen, now)
+        coming = upcoming(catalog, now.date())
     except ItunesError:
         report.itunes_errors += 1
         return itunes_fields(seen)
@@ -437,7 +467,7 @@ async def check_announcements(db: DocumentStore, itunes: ReleaseSource, artist: 
 async def check_artists(db: DocumentStore, deezer: DiscographySource, itunes: ReleaseSource | None,
                         artists: dict[str, FollowedArtist], now: datetime, report: Report,
                         saved_announcements: dict[str, dict[str, dict]],
-                        admitted: Callable[[str], Awaitable[bool]],
+                        admitted: Callable[[str], Awaitable[bool]], start: float,
                         ) -> tuple[dict[str, UserNews], dict[str, dict], dict[str, set[str]]]:
     """Ask Deezer (and iTunes) about each artist and work out what each person is to be told.
     Nothing is told or marked "seen" here. Returns what is to tell per person, the ``visti``
@@ -448,14 +478,39 @@ async def check_artists(db: DocumentStore, deezer: DiscographySource, itunes: Re
     # notification fails, the next run finds the same releases again instead of losing them.
     pending_seen: dict[str, dict] = {}  # Deezer id -> its ``visti`` document
     recipients: dict[str, set[str]] = {}  # Deezer id -> the people due to be told about its news
-    for artist in (a for a in artists.values() if a.to_check):
+    previews = []
+    active = sorted((a for a in artists.values() if a.to_check), key=lambda a: a.id)
+    previous = (await db.get(ROTATION_PATH) or {}).get("dopo", "") if active else ""
+    active.sort(key=lambda a: a.id <= previous)
+    for index, artist in enumerate(active):
+        left = start + DEEZER_UNTIL - monotonic()
+        if left <= 0:
+            report.postponed = len(active) - index
+            break
         try:
-            releases = await deezer.artist_releases(int(artist.id))
+            async with asyncio.timeout(min(left, 90)):
+                seen = await db.get(f"visti/{artist.id}")
+                # Only trust the backend's dated copy, never a name from a user's backup.
+                verified = (seen or {}).get("nome_verificato")
+                if isinstance(verified, datetime) and now - verified < timedelta(days=30) and seen.get("nome"):
+                    artist.name = seen["nome"]
+                else:
+                    official = await deezer.get_artist(int(artist.id))
+                    if official.id != int(artist.id) or not official.name.strip():
+                        raise DeezerError("Artista non riconosciuto")
+                    artist.name = official.name.strip()
+                    verified = now
+                releases = await deezer.artist_releases(int(artist.id))
+        except TimeoutError:
+            if left < 90 and index:
+                report.postponed = len(active) - index
+                break
+            report.deezer_errors += 1
+            continue
         except DeezerError:
             report.deezer_errors += 1
             continue
         report.checked += 1
-        seen = await db.get(f"visti/{artist.id}")
         if seen is None:
             report.first_time += 1  # first time: everything becomes "seen", nothing is announced
             news = []
@@ -469,24 +524,75 @@ async def check_artists(db: DocumentStore, deezer: DiscographySource, itunes: Re
                 per_user.setdefault(uid, UserNews()).releases.extend(mine)
                 if mine:
                     recipients.setdefault(artist.id, set()).add(uid)
-        fields = itunes_fields(seen)
+        pending_seen[artist.id] = {**seen_state(artist, releases, now, seen), "nome_verificato": verified,
+                                   **itunes_fields(seen)}
         if itunes and any(d.get("lista") == NOTIFY_LIST for d in artist.followers.values()):
-            fields = await check_announcements(db, itunes, artist, releases, seen, now, saved_announcements, report, admitted)
-        pending_seen[artist.id] = {**seen_state(artist, releases, now, seen), **fields}
+            previews.append((artist, releases, seen))
+    if 0 < report.postponed < len(active):
+        report.cursor = active[-report.postponed - 1].id
+
+    # Oldest attempt first, including artists checked only on alternate Deezer runs.
+    previews.sort(key=lambda item: (item[2] or {}).get("itunes_turno", now - timedelta(days=36500)))
+    for index, (artist, releases, seen) in enumerate(previews):
+        left = start + ITUNES_UNTIL - monotonic()
+        if left <= 0:
+            report.previews_postponed = len(previews) - index
+            break
+        state = pending_seen[artist.id]
+        try:
+            async with asyncio.timeout(min(left, 100)):
+                fields = await check_announcements(db, itunes, artist, releases, seen, now, saved_announcements, report, admitted)
+        except TimeoutError:
+            report.previews_postponed += 1
+            if left < 100 and index:
+                # The last artist got only the tail of the budget. Start with it next time.
+                continue
+        else:
+            for key in itunes_fields(state):
+                del state[key]
+            state.update(fields)
+        state["itunes_turno"] = now
     return per_user, pending_seen, recipients
 
 
 async def queue_announcements(db: DocumentStore, saved: dict[str, dict[str, dict]],
-                             per_user: dict[str, UserNews], today: date) -> None:
+                             per_user: dict[str, UserNews], today: date, artists: dict[str, FollowedArtist],
+                             start: float, report: Report) -> None:
     """Add to each person what is still to tell about the announced releases: the new ones and
     the ones whose notification failed before (``da_riprovare``), and the reminders of the
     release day (not sent yet: ``promemoria`` stays empty until it is). Old announcements go away."""
     for uid, mine in saved.items():
+        eligible = {}
+        current = {}
         for key, doc in list(mine.items()):
+            left = start + QUEUE_UNTIL - monotonic()
             if is_expired(doc, today):
-                await db.delete(f"utenti/{uid}/anteprime/{key}")
-                del mine[key]
+                if left > 0:
+                    with contextlib.suppress(TimeoutError):
+                        async with asyncio.timeout(left):
+                            await db.delete(f"utenti/{uid}/anteprime/{key}")
+                            del mine[key]
                 continue
+            artist_id = str(doc.get("artista_id", ""))
+            artist = artists.get(artist_id)
+            if artist is None or uid not in artist.followers:
+                continue
+            # A run can take minutes. Refresh just the pairs due for delivery, once each.
+            if (doc.get("da_riprovare") or is_due_today(doc, today)) and artist_id not in current:
+                # Never consume the time reserved for sending Deezer releases.
+                try:
+                    if left <= 0:
+                        raise TimeoutError
+                    async with asyncio.timeout(left):
+                        current[artist_id] = await db.get(f"utenti/{uid}/artisti/{artist_id}") or {}
+                except TimeoutError:
+                    report.alerts_postponed += 1
+                    eligible[key] = doc
+                    continue
+            prefs = current.get(artist_id, artist.followers[uid])
+            if prefs.get("lista") != NOTIFY_LIST or doc.get("tipo") not in wanted_kinds(prefs):
+                continue
+            eligible[key] = doc
             if doc.get("da_riprovare"):
                 user = per_user.setdefault(uid, UserNews())
                 user.announced.append(doc)
@@ -496,24 +602,33 @@ async def queue_announcements(db: DocumentStore, saved: dict[str, dict[str, dict
                 user.reminders.append(doc)
                 user.reminder_keys.append(key)
         if uid in per_user:
-            per_user[uid].skip_titles = announced_titles_around(mine, today)
+            per_user[uid].skip_titles = announced_titles_around(eligible, today)
 
 
 async def tell_everyone(db: DocumentStore, per_user: dict[str, UserNews], now: datetime,
                         sender_for: Callable[[str], NotificationSender], report: Report,
                         accounts: dict[str, bool] | None,
                         phones: dict[str, list[tuple[str, str]]], push: PushSender | None,
-                        saved_announcements: dict[str, dict[str, dict]]) -> set[str]:
+                        saved_announcements: dict[str, dict[str, dict]], start: float) -> set[str]:
     """Tell each person and close what went out. Returns the people to try again next run."""
     to_retry: set[str] = set()  # people a notification failed for: their artists are checked again
     for uid, user_news in per_user.items():
         if not user_news:
             continue
+        left = start + DELIVERY_UNTIL - monotonic()
+        if left <= 0:
+            report.unfinished += 1
+            to_retry.add(uid)
+            continue
         try:
-            delivery = await tell_user(db, uid, user_news, now, sender_for, report, accounts, phones.get(uid, []), push)
-            if not delivery.releases_ok:
-                to_retry.add(uid)
-            await settle_announcements(db, uid, user_news, delivery, now, saved_announcements, report)
+            async with asyncio.timeout(left):
+                delivery = await tell_user(db, uid, user_news, now, sender_for, report, accounts, phones.get(uid, []), push)
+                if not delivery.releases_ok:
+                    to_retry.add(uid)
+                await settle_announcements(db, uid, user_news, delivery, now, saved_announcements, report)
+        except TimeoutError:
+            report.unfinished += 1
+            to_retry.add(uid)
         except FirestoreError:
             raise  # the database is not answering: stop here, nothing is marked "seen"
         except Exception:  # noqa: BLE001 - one person's unexpected error must not block everybody, every run
@@ -539,11 +654,9 @@ async def remove_deleted_accounts(db: DocumentStore, directory: AccountDirectory
     try:
         accounts = await directory.lookup(owners)
     except AccountsError:
-        report.accounts_unread = True
         return None
     if not accounts:
         # Nobody at all: more likely a wrong project or key than everyone gone. Delete nothing
-        report.accounts_unread = True
         return None
     gone = set(owners) - set(accounts)
     # The folders' own documents last: what is left after an error is found again next run
@@ -557,30 +670,32 @@ async def remove_deleted_accounts(db: DocumentStore, directory: AccountDirectory
 async def run_check(db: DocumentStore, deezer: DiscographySource, now: datetime,
                     sender_for: Callable[[str], NotificationSender], itunes: ReleaseSource | None = None,
                     push: PushSender | None = None, directory: AccountDirectory | None = None,
-                    sweep: bool = False) -> list[str]:
+                    sweep: bool = False, *, started: float | None = None) -> list[str]:
     """One run: read, compare, tell; returns the lines of the report (numbers only).
     With ``directory`` (the accounts of Firebase) the people whose account no longer exists
     are skipped and the documents already read of theirs deleted first. With ``sweep`` (once a
     day: it reads every Novità, and the free plan of Firestore has 50,000 reads a day) also
     their Novità, settings and anything else left under ``utenti``."""
+    start = monotonic() if started is None else started
+    paused = [ACCOUNTS_UNREAD, "",
+              "| Account eliminati: dati cancellati | 0 |"]
+    if directory is None:
+        return paused
     report = Report()
     artist_docs = await db.collection_group("artisti")
     announcement_docs = await db.collection_group("anteprime") if itunes else []
-    phone_docs = await db.collection_group("telefoni") if push else []
-    accounts: dict[str, bool] | None = None
-    if directory is not None:
-        others = []
-        if sweep:
-            others = [d for name in ("novita", "utenti") for d in await db.collection_group(name)]
-            if not itunes:
-                others += await db.collection_group("anteprime")
-            if not push:
-                others += await db.collection_group("telefoni")
-        everything = [*artist_docs, *announcement_docs, *phone_docs, *others]
-        accounts = await remove_deleted_accounts(db, directory, everything, report)
-        if accounts is not None:  # what was just deleted is not checked or told
-            keep = lambda docs: [d for d in docs if owner_of(d[0]) in accounts]  # noqa: E731
-            artist_docs, announcement_docs, phone_docs = keep(artist_docs), keep(announcement_docs), keep(phone_docs)
+    phone_docs = await db.collection_group("telefoni")
+    others = []
+    if sweep:
+        others = [d for name in ("novita", "utenti") for d in await db.collection_group(name)]
+        if not itunes:
+            others += await db.collection_group("anteprime")
+    everything = [*artist_docs, *announcement_docs, *phone_docs, *others]
+    accounts = await remove_deleted_accounts(db, directory, everything, report)
+    if accounts is None:
+        return paused
+    keep = lambda docs: [d for d in docs if owner_of(d[0]) in accounts]  # noqa: E731
+    artist_docs, announcement_docs, phone_docs = keep(artist_docs), keep(announcement_docs), keep(phone_docs)
     artists = group_artists(artist_docs)
     users = {uid for a in artists.values() for uid in a.followers}
     lists = Counter(data.get("lista") for a in artists.values() for data in a.followers.values())
@@ -589,18 +704,26 @@ async def run_check(db: DocumentStore, deezer: DiscographySource, now: datetime,
     async def admitted(uid: str) -> bool:
         return is_admitted(uid, accounts)
 
-    phones = phones_by_user(phone_docs) if push else {}
+    phones = phones_by_user(phone_docs)
     report.phones = sum(len(p) for p in phones.values())
     today = now.date()
     per_user, pending_seen, recipients = await check_artists(
-        db, deezer, itunes, artists, now, report, saved_announcements, admitted)
-    await queue_announcements(db, saved_announcements, per_user, today)
-    to_retry = await tell_everyone(db, per_user, now, sender_for, report, accounts, phones, push, saved_announcements)
-    for artist_id, state in pending_seen.items():
+        db, deezer, itunes, artists, now, report, saved_announcements, admitted, start)
+    await queue_announcements(db, saved_announcements, per_user, today, artists, start, report)
+    to_retry = await tell_everyone(db, per_user, now, sender_for, report, accounts, phones, push, saved_announcements, start)
+    last = ""
+    for index, (artist_id, state) in enumerate(pending_seen.items()):
+        if monotonic() >= start + SAVE_UNTIL:
+            report.cursor = last or report.cursor
+            report.to_retry += len(pending_seen) - index
+            break
+        last = artist_id
         if recipients.get(artist_id, set()) & to_retry:
             report.to_retry += 1
             continue
         await db.set(f"visti/{artist_id}", state)
+    if report.cursor:
+        await db.set(ROTATION_PATH, {"dopo": report.cursor})
     await db.set(STATUS_PATH, {
         "ultimo_contatto": now,
         "origine": "controllo",
@@ -610,18 +733,18 @@ async def run_check(db: DocumentStore, deezer: DiscographySource, now: datetime,
         "uscite_nuove": report.new_releases,
         "in_arrivo": report.announced,
     })
-    warning = [] if not report.accounts_unread else [
-        "⚠️ Elenco degli account di Firebase non letto: gli account eliminati restano da pulire al prossimo giro.", "",
-    ]
     return [
         f"✅ Giro del {now:%d/%m/%Y alle %H:%M}.",
         "",
-        *warning,
         "| | Numero |",
         "|---|---|",
         f"| Utenti con almeno un artista | {len(users)} |",
         f"| Artisti in Controllare (per utente) | {lists['controllare']} |",
         f"| Artisti in Recuperando (per utente) | {lists['recuperando']} |",
+        f"| Artisti rimandati su Deezer | {report.postponed} |",
+        f"| Controlli iTunes rimandati | {report.previews_postponed} |",
+        f"| Annunci e promemoria rimandati | {report.alerts_postponed} |",
+        f"| Persone rimandate per tempo esaurito | {report.unfinished} |",
         f"| Artisti controllati su Deezer | {report.checked} |",
         f"| …controllati per la prima volta (senza avvisi) | {report.first_time} |",
         f"| Artisti non letti (errore di Deezer) | {report.deezer_errors} |",
@@ -659,6 +782,8 @@ def ntfy_sender(topic: str) -> NotificationSender:
 async def run() -> tuple[str, bool]:
     now = datetime.now(ZoneInfo(settings.TIMEZONE)).replace(microsecond=0)
     start = time.perf_counter()
+    setup = max(0, time.time() - float(os.environ.get("CNS_STARTED_AT", time.time())))
+    started = monotonic() - setup
     try:
         info = service_account_info()
         project = info.get("project_id") or settings.FIREBASE_PROJECT_ID
@@ -666,7 +791,7 @@ async def run() -> tuple[str, bool]:
             push_token = await asyncio.to_thread(service_account_token, info, FCM_SCOPES)
         except Exception:  # noqa: BLE001 - google-auth raises its own errors
             push_token = None
-        try:  # without the list of accounts too: only the cleanup waits for the next run
+        try:  # no deliveries or cleanup without confirmed accounts
             auth_token = await asyncio.to_thread(service_account_token, info, AUTH_SCOPES)
         except Exception:  # noqa: BLE001
             auth_token = None
@@ -675,12 +800,14 @@ async def run() -> tuple[str, bool]:
         async with (FirestoreClient.from_settings() as db, DeezerClient() as deezer, ItunesClient() as itunes,
                     fcm_client as fcm, auth_client as directory):
             sweep = now.hour in SWEEP_HOURS
-            lines, ok = await run_check(db, deezer, now, ntfy_sender, itunes, fcm, directory, sweep), True
-        if auth_token is None:
-            lines[1:1] = ["", "⚠️ Accesso all'elenco degli account di Firebase non riuscito: pulizia degli account eliminati rimandata."]
+            async with asyncio.timeout(max(0, started + 840 - monotonic())):
+                lines = await run_check(db, deezer, now, ntfy_sender, itunes, fcm, directory, sweep, started=started)
+                ok = lines[0] != ACCOUNTS_UNREAD  # nobody was told: the run must show as failed
         lines.append(f"Durata: {time.perf_counter() - start:.1f} secondi.")
-    except FirestoreError as err:
-        lines, ok = [f"❌ {err}"], False
+    except TimeoutError:
+        lines, ok = ["Controllo incompleto. Gli avvisi rimasti in sospeso saranno ripresi al prossimo giro."], False
+    except FirestoreError as err:  # the reason without paths: they hold user codes, and the log is public
+        lines, ok = [f"❌ {re.sub(r'[^ ]*/[^ ]*', '…', str(err))}"], False
     return "\n".join(["## Controllo delle uscite", "", *lines, ""]), ok
 
 

@@ -168,6 +168,8 @@ class _ImportPageState extends State<ImportPage> {
     final usable = [for (final c in found) if (c.artist != null && store.byId(c.artist!.id) == null) c];
     final already = found.where((c) => c.artist != null && store.byId(c.artist!.id) != null).length;
     final missing = found.where((c) => c.artist == null).toList();
+    final bulk = usable.where((c) => c.titles == null);
+    final selectAll = bulk.any((c) => !c.selected);
     final chosen = usable.where((c) => c.selected).length;
     return Column(
       children: [
@@ -187,17 +189,21 @@ class _ImportPageState extends State<ImportPage> {
               const Text('Togli la spunta a quelli sbagliati. Quelli con un nome diverso da come l’hai scritto '
                   'sono senza spunta: controllali.',
                   style: TextStyle(fontSize: 12, color: CnsColors.textMuted, height: 1.35)),
-              if (usable.length > 1)
+              if (bulk.length != usable.length)
+                const Text('Ci sono omonimi. Spunta tu quelli che vuoi seguire.',
+                    style: TextStyle(fontSize: 12, color: CnsColors.yellow)),
+              if (bulk.length > 1)
                 Align(
                   alignment: Alignment.centerLeft,
                   child: TextButton(
                     onPressed: () => setState(() {
-                      final all = chosen < usable.length;
-                      for (final c in usable) {
-                        c.selected = all;
+                      for (final c in bulk) {
+                        c.selected = selectAll;
                       }
                     }),
-                    child: Text(chosen < usable.length ? 'Seleziona tutti' : 'Togli tutte le spunte'),
+                    child: Text(bulk.length == usable.length
+                        ? (selectAll ? 'Seleziona tutti' : 'Togli tutte le spunte')
+                        : (selectAll ? 'Seleziona tutti tranne gli omonimi' : 'Deseleziona tutti tranne gli omonimi')),
                   ),
                 ),
               for (final c in usable)
@@ -208,9 +214,11 @@ class _ImportPageState extends State<ImportPage> {
                   secondary: ArtistPhoto(url: c.artist!.picture, size: 40),
                   title: Text(c.artist!.name, style: const TextStyle(fontWeight: FontWeight.w600)),
                   subtitle: Text(
-                    c.exact || c.query.isEmpty
-                        ? fansLabel(c.artist!.fans)
-                        : 'Hai scritto “${c.query}” · ${fansLabel(c.artist!.fans)}',
+                    c.titles != null
+                        ? [fansLabel(c.artist!.fans), '${c.artist!.albums} uscite', 'ID ${c.artist!.id}', ...c.titles!].join(' · ')
+                        : c.exact || c.query.isEmpty
+                            ? fansLabel(c.artist!.fans)
+                            : 'Hai scritto “${c.query}” · ${fansLabel(c.artist!.fans)}',
                     style: TextStyle(fontSize: 12, color: c.exact ? CnsColors.textMuted : CnsColors.yellow),
                   ),
                 ),

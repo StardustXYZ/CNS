@@ -6,9 +6,12 @@ const API = "https://api.deezer.com";
 const TIMEOUT_MS = 10000;
 let counter = 0;
 
+const FOLD = { "ß": "ss", "æ": "ae", "œ": "oe", "ø": "o", "ł": "l", "ı": "i", "ς": "σ" };
+
 /** Lowercase, no accents, no punctuation: "Beyoncé" and "beyonce" match (as in app/services/titles.py). */
 export function normalize(text) {
-    return String(text || "").toLowerCase().normalize("NFKD").replace(/[̀-ͯ]/g, "")
+    return String(text || "").toLowerCase().normalize("NFKD").toLowerCase()
+        .replace(/[\u0300-\u036f]/gu, "").replace(/[ßæœøłıς]/gu, (c) => FOLD[c])
         .replace(/[^\p{L}\p{N}\s]/gu, " ").replace(/\s+/g, " ").trim();
 }
 

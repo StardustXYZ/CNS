@@ -80,8 +80,11 @@ Future<void> main() async {
   // Notifications: with the app open a message at the bottom; a tap opens Novità
   if (push != null) {
     push.foreground().listen(
-      (text) =>
-          messengerKey.currentState?.showSnackBar(SnackBar(content: Text(text), duration: const Duration(seconds: 8))),
+      (text) {
+        if (notifications?.on == true) {
+          messengerKey.currentState?.showSnackBar(SnackBar(content: Text(text), duration: const Duration(seconds: 8)));
+        }
+      },
     );
     push.openedLinks().listen((uri) => widgetLink.value = uri);
     try {

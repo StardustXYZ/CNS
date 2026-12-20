@@ -4,6 +4,7 @@
 // Android app share it. The key is the one of the merged release (discografia.dart), so a
 // new remix of a release already listened to does not come back in the queue.
 
+import 'deezer.dart' show normalize;
 import 'discografia.dart';
 
 const listened = 'a';
@@ -50,6 +51,9 @@ class BookmarkQueue {
 }
 
 BookmarkQueue queueOf(List<ReleaseGroup> groups, [Fatte fatte = const {}, List<String> chosen = defaultKinds]) {
+  if (fatte.keys.any((key) => key.codeUnits.any((c) => c >= 128))) {
+    fatte = fatteFromJson(fatteToJson(fatte));
+  }
   final all = arrange(groups.where((g) => chosen.contains(g.kind)).toList(), oldestFirst: true);
   return BookmarkQueue._(
     all,
@@ -91,13 +95,28 @@ Fatte unmark(Fatte fatte, String key) => {...fatte}..remove(key);
 /// [fatte] as Firestore stores it.
 Map<String, dynamic> fatteToJson(Fatte fatte) => {for (final e in fatte.entries) e.key: e.value.toJson()};
 
+// Leave arbitrary backup paths intact. Normalize the title of old release keys.
+final _releaseKey = RegExp(r'^([a-z]+\|)([\p{L}\p{N} ]+)$', unicode: true);
+
+String bookmarkKey(String key) {
+  if (key.codeUnits.every((c) => c < 128)) return key;
+  final m = _releaseKey.firstMatch(key);
+  return m == null ? key : m[1]! + normalize(m[2]!);
+}
+
+String savedTrackKey(String key) => key.replaceFirstMapped(
+    RegExp(r'^[\p{L}\p{N} ]+(?=#\d+$|$)', unicode: true), (m) => normalize(m[0]!));
+
 /// [fatte] from Firestore (the web app writes the same map).
 Fatte fatteFromJson(Object? value) {
   if (value is! Map) return {};
   final out = <String, Mark>{};
   value.forEach((key, raw) {
     final m = Mark.fromJson(raw);
-    if (key is String && m != null) out[key] = m;
+    if (key is String && m != null) {
+      final k = bookmarkKey(key);
+      if (out[k] == null || m.time >= out[k]!.time) out[k] = m;
+    }
   });
   return out;
 }
@@ -116,9 +135,9 @@ Canzoni canzoniFromJson(Object? value) {
     if (release is! String || songs is! Map) return;
     final ticks = <String, int>{};
     songs.forEach((song, t) {
-      if (song is String && t is num) ticks[song] = t.toInt();
+      if (song is String && t is num) ticks[savedTrackKey(song)] = t.toInt();
     });
-    if (ticks.isNotEmpty) out[release] = ticks;
+    if (ticks.isNotEmpty) (out[bookmarkKey(release)] ??= {}).addAll(ticks);
   });
   return out;
 }

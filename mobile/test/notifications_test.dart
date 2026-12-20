@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:cns/data/notifications.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -115,6 +117,62 @@ void main() {
     await tester.tap(find.text('Notifiche su questo telefono'));
     await tester.pumpAndSettle();
     expect(find.text('Firebase non ha salvato questo telefono (permission-denied).'), findsOneWidget);
+  });
+
+  testWidgets('logout durante la lettura non registra di nuovo il telefono', (tester) async {
+    final app = TestApp();
+    app.phones.pending = Completer<bool>();
+    app.push.granted = true;
+    app.phones.phones['capo'] = {'telefono-di-prova': 'token-1'};
+    await app.account.signInWithGoogle();
+    await tester.pump();
+    expect(app.notifications.loading, isTrue);
+    await app.account.signOut();
+    app.phones.pending!.complete(true);
+    await tester.pumpAndSettle();
+    expect(app.phones.phones['capo'], isEmpty);
+    expect(app.notifications.on, isFalse);
+    expect(app.push.revoked, isTrue);
+  });
+
+  testWidgets('una scrittura terminata dopo il logout non lascia il telefono registrato', (tester) async {
+    final app = TestApp();
+    app.push.allowed = true;
+    await app.account.signInWithGoogle();
+    await tester.pump();
+    app.phones.saving = Completer<void>();
+    final enabling = app.notifications.setOn(true);
+    await tester.pump();
+    expect(app.notifications.busy, isTrue);
+    await app.account.signOut();
+    app.phones.saving!.complete();
+    await enabling;
+    expect(app.phones.phones['capo'], isEmpty);
+    expect(app.notifications.on, isFalse);
+  });
+
+  testWidgets('il logout termina anche se la cancellazione Firestore non risponde', (tester) async {
+    final app = TestApp();
+    await app.account.signInWithGoogle();
+    await tester.pump();
+    app.phones.removing = Completer<void>();
+    final logout = app.account.signOut();
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 5));
+    expect(app.push.revoked, isTrue);
+    expect(app.account.user, isNull);
+    app.phones.removing!.complete();
+    await logout;
+  });
+
+  testWidgets('logout senza rete revoca il token anche se Firestore rifiuta la rimozione', (tester) async {
+    final app = await openSettings(tester, before: (app) => app.push.allowed = true);
+    await app.notifications.setOn(true);
+    app.phones.refuse = true;
+    await app.account.signOut();
+    await tester.pumpAndSettle();
+    expect(app.push.currentToken, isNull);
+    expect(app.account.user, isNull);
   });
 
   test('describeError: il codice di Firebase, oppure le prime parole', () {
