@@ -55,9 +55,12 @@ class NotificationStore extends ChangeNotifier {
   bool _disposed = false;
 
   bool on = false;
+
   bool loading = false;
   bool busy = false;
   String? problem;
+
+  Stream<String> get foreground => _push.foreground().where((_) => on);
 
   bool get ready => _uid != null && !loading;
 

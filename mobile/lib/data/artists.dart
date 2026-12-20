@@ -108,17 +108,19 @@ class ArtistStore extends ChangeNotifier {
 
   LoadState state = LoadState.idle;
   List<SavedArtist> all = const [];
-  String? error;
+
+  void retry() {
+    if (state == LoadState.error) _follow(retry: true);
+  }
 
   /// Follows the account: starts watching when it is admitted, stops when it signs out.
-  void _follow() {
+  void _follow({bool retry = false}) {
     final user = _account.user;
     final uid = user != null && _account.admission == Admission.admitted ? user.uid : null;
-    if (uid == _uid) return;
+    if (uid == _uid && !retry) return;
     _sub?.cancel();
     _uid = uid;
-    all = const [];
-    error = null;
+    if (!retry) all = const [];
     if (uid == null || _backend == null) {
       state = LoadState.idle;
     } else {
@@ -126,11 +128,9 @@ class ArtistStore extends ChangeNotifier {
       _sub = _backend.watch(uid).listen((list) {
         all = list;
         state = LoadState.ok;
-        error = null;
         notifyListeners();
-      }, onError: (Object err) {
+      }, onError: (Object _) {
         state = LoadState.error;
-        error = 'Non riesco a leggere le tue liste: $err';
         notifyListeners();
       });
     }

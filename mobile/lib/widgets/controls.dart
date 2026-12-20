@@ -1,0 +1,301 @@
+import 'package:flutter/material.dart';
+
+import '../data/discografia.dart' show kinds;
+import '../theme.dart';
+import 'icons.dart';
+
+enum ButtonTone { primary, secondary, link, paper, danger, remove }
+
+class CnsButton extends StatelessWidget {
+  const CnsButton(
+    this.label, {
+    super.key,
+    required this.onPressed,
+    this.glyph,
+    this.tone = ButtonTone.primary,
+    this.compact = false,
+  });
+
+  final String label;
+  final VoidCallback? onPressed;
+  final CnsGlyph? glyph;
+  final ButtonTone tone;
+  final bool compact;
+
+  @override
+  Widget build(BuildContext context) {
+    final text = Text(label, textAlign: TextAlign.center);
+    final child = glyph == null
+        ? text
+        : Row(
+            mainAxisSize: MainAxisSize.min,
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              CnsIcon(glyph!),
+              const SizedBox(width: 8),
+              Flexible(child: text),
+            ],
+          );
+    final style = ButtonStyle(
+      minimumSize: compact ? const WidgetStatePropertyAll(Size(48, 44)) : null,
+      textStyle: compact ? const WidgetStatePropertyAll(CnsText.smallButton) : null,
+      padding: compact ? const WidgetStatePropertyAll(EdgeInsets.symmetric(horizontal: 14, vertical: 8)) : null,
+    );
+    return switch (tone) {
+      ButtonTone.link => TextButton(style: style, onPressed: onPressed, child: child),
+      ButtonTone.secondary => OutlinedButton(style: style, onPressed: onPressed, child: child),
+      ButtonTone.remove => OutlinedButton(
+        style: style.merge(
+          OutlinedButton.styleFrom(
+            backgroundColor: Colors.transparent,
+            foregroundColor: CnsColors.red,
+            side: const BorderSide(color: CnsColors.redBorder),
+          ),
+        ),
+        onPressed: onPressed,
+        child: child,
+      ),
+      ButtonTone.primary => FilledButton(style: style, onPressed: onPressed, child: child),
+      ButtonTone.paper || ButtonTone.danger => FilledButton(
+        style: style.merge(
+          FilledButton.styleFrom(
+            backgroundColor: tone == ButtonTone.paper ? CnsColors.text : CnsColors.danger,
+            foregroundColor: tone == ButtonTone.paper ? CnsColors.ink : Colors.white,
+          ),
+        ),
+        onPressed: onPressed,
+        child: child,
+      ),
+    };
+  }
+}
+
+/// I pulsanti restano affiancati finché c'è spazio per entrambe le etichette.
+class ActionPair extends StatelessWidget {
+  const ActionPair(this.first, this.second, {super.key});
+  final Widget first, second;
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, constraints) {
+      if (constraints.maxWidth < 266 * MediaQuery.textScalerOf(context).scale(1)) {
+        return Column(crossAxisAlignment: CrossAxisAlignment.stretch, spacing: 8, children: [first, second]);
+      }
+      return Row(
+        spacing: 8,
+        children: [
+          Expanded(child: first),
+          Expanded(child: second),
+        ],
+      );
+    },
+  );
+}
+
+class CnsSegments<T> extends StatelessWidget {
+  const CnsSegments({super.key, required this.labels, required this.value, required this.onChanged});
+  final Map<T, String> labels;
+  final T value;
+  final ValueChanged<T>? onChanged;
+
+  @override
+  Widget build(BuildContext context) => Stack(
+    children: [
+      Positioned.fill(
+        top: 3,
+        bottom: 3,
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(20),
+            color: CnsColors.background,
+            border: Border.all(color: CnsColors.border),
+          ),
+        ),
+      ),
+      Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 4),
+        child: IntrinsicHeight(
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              for (final e in labels.entries)
+                Expanded(
+                  child: Semantics(
+                    button: true,
+                    selected: e.key == value,
+                    inMutuallyExclusiveGroup: true,
+                    child: InkWell(
+                      borderRadius: BorderRadius.circular(20),
+                      onTap: onChanged == null ? null : () => onChanged!(e.key),
+                      child: Container(
+                        constraints: const BoxConstraints(minHeight: 34),
+                        margin: const EdgeInsets.symmetric(vertical: 7),
+                        padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 3),
+                        alignment: Alignment.center,
+                        decoration: BoxDecoration(
+                          borderRadius: BorderRadius.circular(17),
+                          color: e.key == value ? CnsColors.surface2 : Colors.transparent,
+                        ),
+                        child: Text(
+                          e.value,
+                          textAlign: TextAlign.center,
+                          style: CnsText.pill.copyWith(color: e.key == value ? CnsColors.text : CnsColors.textMuted),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+            ],
+          ),
+        ),
+      ),
+    ],
+  );
+}
+
+class CnsField extends StatelessWidget {
+  const CnsField({
+    super.key,
+    required this.label,
+    required this.controller,
+    this.hint,
+    this.helper,
+    this.invalid = false,
+    this.obscure = false,
+    this.suffix,
+    this.keyboardType,
+    this.action,
+    this.onSubmitted,
+    this.onChanged,
+    this.autofillHints,
+    this.autofocus = false,
+    this.enabled = true,
+  });
+
+  final String label;
+  final TextEditingController controller;
+  final String? hint, helper;
+  final bool invalid, obscure, autofocus, enabled;
+  final Widget? suffix;
+  final TextInputType? keyboardType;
+  final TextInputAction? action;
+  final ValueChanged<String>? onSubmitted, onChanged;
+  final Iterable<String>? autofillHints;
+
+  @override
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    spacing: 6,
+    children: [
+      ExcludeSemantics(child: Text(label, style: CnsText.label)),
+      Semantics(
+        label: label,
+        child: TextField(
+          controller: controller,
+          obscureText: obscure,
+          autocorrect: false,
+          enableSuggestions: false,
+          keyboardType: keyboardType,
+          textInputAction: action,
+          autofillHints: autofillHints,
+          enabled: enabled,
+          autofocus: autofocus,
+          onChanged: onChanged,
+          onSubmitted: onSubmitted,
+          style: CnsText.field,
+          decoration: InputDecoration(
+            constraints: const BoxConstraints(minHeight: 52),
+            hintText: hint,
+            suffixIcon: suffix,
+            contentPadding: const EdgeInsets.symmetric(horizontal: 11, vertical: 15),
+            enabledBorder: invalid ? fieldBorder(CnsColors.red) : null,
+            focusedBorder: invalid ? fieldBorder(CnsColors.red) : null,
+          ),
+        ),
+      ),
+      if (helper != null) Text(helper!, style: CnsText.small),
+    ],
+  );
+}
+
+class KindPill extends StatelessWidget {
+  const KindPill(this.kind, {super.key, required this.selected, required this.onSelected});
+  final String kind;
+  final bool selected;
+  final ValueChanged<bool> onSelected;
+
+  @override
+  Widget build(BuildContext context) {
+    final color = CnsColors.kinds[kind]!;
+    return Semantics(
+      button: true,
+      selected: selected,
+      child: InkWell(
+        onTap: () => onSelected(!selected),
+        borderRadius: BorderRadius.circular(24),
+        child: Container(
+          margin: const EdgeInsets.symmetric(vertical: 6),
+          constraints: const BoxConstraints(minHeight: 36, minWidth: 48),
+          padding: const EdgeInsets.symmetric(horizontal: 12),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(18),
+            border: Border.all(color: selected ? color : CnsColors.border, width: 1.5),
+            color: selected ? color.withAlpha(0x26) : Colors.transparent,
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            spacing: 6,
+            children: [
+              if (selected) CnsIcon(CnsGlyph.check, color: color, size: 14, stroke: 3),
+              Text(kinds[kind]!.label, style: CnsText.pill.copyWith(color: selected ? color : CnsColors.textMuted)),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class ReleaseTag extends StatelessWidget {
+  const ReleaseTag(this.kind, {super.key, this.compact = false});
+  final String kind;
+  final bool compact;
+
+  @override
+  Widget build(BuildContext context) {
+    final color = CnsColors.kinds[kind] ?? CnsColors.textMuted;
+    return Container(
+      constraints: BoxConstraints(minHeight: compact ? 20 : 24),
+      padding: EdgeInsets.symmetric(horizontal: compact ? 7 : 9),
+      decoration: BoxDecoration(color: color.withAlpha(0x1F), borderRadius: BorderRadius.circular(12)),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        spacing: 5,
+        children: [
+          Container(
+            width: compact ? 5 : 6,
+            height: compact ? 5 : 6,
+            decoration: BoxDecoration(shape: BoxShape.circle, color: color),
+          ),
+          Text(
+            kinds[kind]?.label ?? 'Uscita',
+            style: (compact ? CnsText.compactTag : CnsText.tag).copyWith(color: color),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class StatusTag extends StatelessWidget {
+  const StatusTag(this.label, {super.key, this.color = CnsColors.accent});
+  final String label;
+  final Color color;
+  @override
+  Widget build(BuildContext context) => Container(
+    constraints: const BoxConstraints(minHeight: 22),
+    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+    decoration: BoxDecoration(color: color.withAlpha(0x1F), borderRadius: BorderRadius.circular(11)),
+    child: Text(label, style: CnsText.badge.copyWith(color: color)),
+  );
+}

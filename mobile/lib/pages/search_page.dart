@@ -5,6 +5,8 @@ import 'package:flutter/material.dart';
 import '../data/artists.dart';
 import '../data/deezer.dart';
 import '../theme.dart';
+import '../widgets/controls.dart';
+import '../widgets/navigation.dart';
 import 'account_pages.dart' show attempt;
 import 'list_pages.dart';
 
@@ -77,7 +79,7 @@ class _SearchPageState extends State<SearchPage> {
     final store = ArtistsScope.of(context);
     final label = Lists.labels[widget.lista]!;
     return Scaffold(
-      appBar: AppBar(title: Text('Aggiungi a $label')),
+      appBar: CnsAppBar('Aggiungi a $label'),
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [
@@ -139,7 +141,7 @@ class _ResultTile extends StatelessWidget {
     final where = saved != null && saved!.lista != lista ? ' · in ${Lists.labels[saved!.lista] ?? saved!.lista}' : '';
     final Widget action;
     if (saved?.lista == lista) {
-      action = const Chip(label: Text('Già in lista ✓'), visualDensity: VisualDensity.compact);
+      action = const StatusTag('Già in lista ✓');
     } else if (saved != null) {
       action = OutlinedButton(onPressed: () => attempt(context, () => store.add(artist, lista)), child: const Text('Sposta qui'));
     } else {

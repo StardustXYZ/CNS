@@ -1,53 +1,17 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import 'data/artists.dart';
-import 'pages/app_info.dart' show UpdateBanner;
+import 'data/notifications.dart';
 import 'pages/artist_page.dart';
 import 'pages/impostazioni_page.dart';
 import 'pages/list_pages.dart';
 import 'pages/novita_page.dart';
-import 'theme.dart';
+import 'widgets/feedback.dart';
+import 'widgets/navigation.dart';
 
-/// One page of the app, as listed in the bottom menu.
-class CnsPage {
-  const CnsPage(this.label, this.icon, this.selectedIcon, this.description);
-
-  final String label;
-  final IconData icon;
-  final IconData selectedIcon;
-  final String description;
-}
-
-/// The pages, in the same order as the menu of the web app.
-const cnsPages = [
-  CnsPage(
-    'Controllare',
-    Icons.notifications_outlined,
-    Icons.notifications,
-    'Gli artisti con cui sei in pari: ti avviso quando esce qualcosa di nuovo.',
-  ),
-  CnsPage(
-    'Recuperando',
-    Icons.library_music_outlined,
-    Icons.library_music,
-    'Gli artisti di cui stai ascoltando la discografia, con il segnalibro.',
-  ),
-  CnsPage(
-    'Novità',
-    Icons.new_releases_outlined,
-    Icons.new_releases,
-    'Le uscite nuove degli artisti che controlli, e quelle in arrivo.',
-  ),
-  CnsPage(
-    'Impostazioni',
-    Icons.settings_outlined,
-    Icons.settings,
-    'Account, notifiche e copia di sicurezza.',
-  ),
-];
-
-/// The position of Novità in the menu.
-const novitaIndex = 2;
+export 'widgets/navigation.dart' show cnsPages, novitaIndex, CnsMenu;
 
 /// A tap on a home screen widget (cns://novita, cns://recuperando, cns://artista/{id}): kept
 /// here until the app's pages are there (after the sign-in), then opened.
@@ -64,6 +28,42 @@ class HomeShell extends StatefulWidget {
 class HomeShellState extends State<HomeShell> {
   final _pager = PageController();
   int _current = 0;
+  NotificationStore? _notifications;
+  StreamSubscription<String>? _messages;
+  Timer? _timer;
+  OverlayEntry? _notice;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final store = NotificationScope.of(context);
+    if (_notifications == store) return;
+    _messages?.cancel();
+    _notifications = store;
+    _messages = store?.foreground.listen(_showNotice);
+  }
+
+  void _hideNotice() {
+    _timer?.cancel();
+    _notice?.remove();
+    _notice?.dispose();
+    _notice = null;
+  }
+
+  void _showNotice(String text) {
+    _hideNotice();
+    final notice = _notice = OverlayEntry(
+      builder: (_) => ForegroundNotice(
+        text: text,
+        onOpen: () {
+          _hideNotice();
+          widgetLink.value = Uri.parse('cns://novita');
+        },
+      ),
+    );
+    Overlay.of(context).insert(notice);
+    _timer = Timer(const Duration(seconds: 8), _hideNotice);
+  }
 
   @override
   void initState() {
@@ -75,6 +75,8 @@ class HomeShellState extends State<HomeShell> {
   @override
   void dispose() {
     widgetLink.removeListener(_openLink);
+    _messages?.cancel();
+    _hideNotice();
     _pager.dispose();
     super.dispose();
   }
@@ -104,6 +106,10 @@ class HomeShellState extends State<HomeShell> {
 
   void _goTo(int index) {
     setState(() => _current = index);
+    if (MediaQuery.disableAnimationsOf(context)) {
+      _pager.jumpToPage(index);
+      return;
+    }
     _pager.animateToPage(index, duration: const Duration(milliseconds: 250), curve: Curves.easeOutCubic);
   }
 
@@ -118,70 +124,20 @@ class HomeShellState extends State<HomeShell> {
       WidgetsBinding.instance.addPostFrameCallback((_) => news.markSeen());
     }
     return Scaffold(
-      appBar: AppBar(title: const CnsTitle()),
-      body: Column(
-        children: [
-          const UpdateBanner(),
-          Expanded(
-            child: PageView(
-              controller: _pager,
-              onPageChanged: (index) => setState(() => _current = index),
-              children: [
-                const ArtistListPage(lista: Lists.controllare),
-                const ArtistListPage(lista: Lists.recuperando),
-                const NovitaPage(),
-                const ImpostazioniPage(),
-              ],
-            ),
-          ),
-        ],
-      ),
-      bottomNavigationBar: NavigationBar(
-        selectedIndex: _current,
-        onDestinationSelected: _goTo,
-        destinations: [
-          for (final (i, page) in cnsPages.indexed)
-            NavigationDestination(
-              icon: Badge(isLabelVisible: counts[i] > 0, label: Text('${counts[i]}'), child: Icon(page.icon)),
-              selectedIcon: Badge(
-                isLabelVisible: counts[i] > 0,
-                label: Text('${counts[i]}'),
-                child: Icon(page.selectedIcon),
-              ),
-              label: page.label,
-            ),
-        ],
-      ),
-    );
-  }
-}
-
-/// "🎧 CNS Chi Ni Sindimu", as the logo of the web app.
-class CnsTitle extends StatelessWidget {
-  const CnsTitle({super.key});
-
-  @override
-  Widget build(BuildContext context) {
-    return const Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Icon(Icons.headphones, color: CnsColors.green, size: 26),
-        SizedBox(width: 8),
-        Text(
-          'CNS',
-          style: TextStyle(fontSize: 22, fontWeight: FontWeight.w800, color: CnsColors.text),
+      body: SafeArea(
+        bottom: false,
+        child: PageView(
+          controller: _pager,
+          onPageChanged: (index) => setState(() => _current = index),
+          children: const [
+            ArtistListPage(lista: Lists.controllare),
+            ArtistListPage(lista: Lists.recuperando),
+            NovitaPage(),
+            ImpostazioniPage(),
+          ],
         ),
-        SizedBox(width: 8),
-        // On a narrow phone it shortens instead of overflowing
-        Flexible(
-          child: Text(
-            'Chi Ni Sindimu',
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: TextStyle(fontSize: 13, fontStyle: FontStyle.italic, color: CnsColors.textMuted),
-          ),
-        ),
-      ],
+      ),
+      bottomNavigationBar: CnsMenu(selectedIndex: _current, counts: counts, onSelected: _goTo),
     );
   }
 }

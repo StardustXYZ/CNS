@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:cns/data/updates.dart';
+import 'package:cns/widgets/navigation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
@@ -87,7 +88,7 @@ void main() {
       await tester.pumpWidget(app.widget);
       await tester.tap(find.text('Accedi con Google'));
       await tester.pumpAndSettle();
-      await tester.tap(find.descendant(of: find.byType(NavigationBar), matching: find.text('Impostazioni')));
+      await tester.tap(find.descendant(of: find.byType(CnsMenu), matching: find.text('Impostazioni')));
       await tester.pumpAndSettle();
       return app;
     }
@@ -100,9 +101,10 @@ void main() {
       await tester.tap(find.text('Privacy'));
       await tester.pumpAndSettle();
       expect(find.text('Cosa salva CNS'), findsOneWidget);
-      expect(find.text('Cancellare i dati'), findsNothing); // further down
-      await tester.scrollUntilVisible(find.text('Cancellare i dati'), 300);
       expect(find.text('Cancellare i dati'), findsOneWidget);
+      await tester.scrollUntilVisible(find.text('Elimina l’account dal web'), 300);
+      expect(find.text('Informativa sul web').hitTestable(), findsOneWidget);
+      expect(find.text('Elimina l’account dal web').hitTestable(), findsOneWidget);
       expect(tester.takeException(), isNull);
     });
 

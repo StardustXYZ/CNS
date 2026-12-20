@@ -1,4 +1,6 @@
 import 'package:cns/data/account.dart';
+import 'package:cns/widgets/controls.dart';
+import 'package:cns/widgets/navigation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -103,6 +105,8 @@ void main() {
   });
 
   group("la schermata d'accesso", () {
+    Finder field(String label) => find.descendant(of: find.widgetWithText(CnsField, label), matching: find.byType(TextField));
+
     Future<FakeBackend> openApp(WidgetTester tester) async {
       tester.view.physicalSize = const Size(375 * 3, 812 * 3);
       tester.view.devicePixelRatio = 3;
@@ -116,7 +120,7 @@ void main() {
       await openApp(tester);
       expect(find.text('Accedi con Google'), findsOneWidget);
       expect(find.text('Accedi con email e password'), findsOneWidget);
-      expect(find.byType(NavigationBar), findsNothing);
+      expect(find.byType(CnsMenu), findsNothing);
       expect(tester.takeException(), isNull);
     });
 
@@ -124,8 +128,8 @@ void main() {
       await openApp(tester);
       await tester.tap(find.text('Accedi con Google'));
       await tester.pumpAndSettle();
-      expect(find.byType(NavigationBar), findsOneWidget);
-      await tester.tap(find.descendant(of: find.byType(NavigationBar), matching: find.text('Impostazioni')));
+      expect(find.byType(CnsMenu), findsOneWidget);
+      await tester.tap(find.descendant(of: find.byType(CnsMenu), matching: find.text('Impostazioni')));
       await tester.pumpAndSettle();
       expect(find.text('Capo · Capo@gmail.com'), findsOneWidget);
       expect(find.text('Codice utente: capo'), findsOneWidget);
@@ -141,13 +145,13 @@ void main() {
         ..verifiedEmails.add('estraneo@example.com');
       await tester.tap(find.text('Accedi con email e password'));
       await tester.pumpAndSettle();
-      await tester.enterText(find.widgetWithText(TextField, 'Email'), 'estraneo@example.com');
-      await tester.enterText(find.widgetWithText(TextField, 'Password'), 'password1');
+      await tester.enterText(field('Email'), 'estraneo@example.com');
+      await tester.enterText(field('Password'), 'password1');
       await tester.tap(find.widgetWithText(FilledButton, 'Accedi'));
       await tester.pumpAndSettle();
       expect(find.textContaining('Firebase non fa entrare questo account'), findsOneWidget);
       expect(find.text('Codice utente: estraneo'), findsOneWidget);
-      expect(find.byType(NavigationBar), findsNothing);
+      expect(find.byType(CnsMenu), findsNothing);
     });
 
     testWidgets("eliminare con Google: conferma, nuova conferma dell'identità, poi l'accesso", (tester) async {
@@ -155,7 +159,7 @@ void main() {
       backend.needsReauth = true;
       await tester.tap(find.text('Accedi con Google'));
       await tester.pumpAndSettle();
-      await tester.tap(find.descendant(of: find.byType(NavigationBar), matching: find.text('Impostazioni')));
+      await tester.tap(find.descendant(of: find.byType(CnsMenu), matching: find.text('Impostazioni')));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Elimina l’account'));
       await tester.pumpAndSettle();
@@ -171,11 +175,11 @@ void main() {
       backend.needsReauth = true;
       await tester.tap(find.text('Accedi con email e password'));
       await tester.pumpAndSettle();
-      await tester.enterText(find.widgetWithText(TextField, 'Email'), 'amico@example.com');
-      await tester.enterText(find.widgetWithText(TextField, 'Password'), 'segreta1');
+      await tester.enterText(field('Email'), 'amico@example.com');
+      await tester.enterText(field('Password'), 'segreta1');
       await tester.tap(find.widgetWithText(FilledButton, 'Accedi'));
       await tester.pumpAndSettle();
-      await tester.tap(find.descendant(of: find.byType(NavigationBar), matching: find.text('Impostazioni')));
+      await tester.tap(find.descendant(of: find.byType(CnsMenu), matching: find.text('Impostazioni')));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Elimina l’account'));
       await tester.pumpAndSettle();
@@ -189,7 +193,7 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.widgetWithText(FilledButton, 'Elimina'));
       await tester.pumpAndSettle();
-      await tester.enterText(find.widgetWithText(TextField, 'Password'), 'segreta1');
+      await tester.enterText(field('Password'), 'segreta1');
       await tester.tap(find.widgetWithText(FilledButton, 'Conferma'));
       await tester.pumpAndSettle();
       expect(backend.reauths, ['segreta1']);
@@ -200,7 +204,7 @@ void main() {
       await openApp(tester);
       await tester.tap(find.text('Accedi con Google'));
       await tester.pumpAndSettle();
-      await tester.tap(find.descendant(of: find.byType(NavigationBar), matching: find.text('Impostazioni')));
+      await tester.tap(find.descendant(of: find.byType(CnsMenu), matching: find.text('Impostazioni')));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Esci dall’account'));
       await tester.pumpAndSettle();

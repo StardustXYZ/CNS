@@ -3,7 +3,8 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../data/discography_store.dart';
 import '../theme.dart';
-import 'account_pages.dart' show say;
+import '../widgets/feedback.dart' show say;
+export '../widgets/vinyl.dart' show BookmarkBar;
 
 /// Gives the pages the discographies (and rebuilds them when one arrives).
 class DiscographyScope extends InheritedNotifier<DiscographyStore> {
@@ -69,7 +70,7 @@ class SectionTitle extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Padding(
         padding: const EdgeInsets.only(top: 20, bottom: 8),
-        child: Text(text, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700)),
+        child: Text(text, style: CnsText.section),
       );
 }
 
@@ -78,21 +79,4 @@ String dateTimeLabel(DateTime d) {
   String two(int n) => n.toString().padLeft(2, '0');
   final l = d.toLocal();
   return '${two(l.day)}/${two(l.month)}/${l.year} alle ${two(l.hour)}:${two(l.minute)}';
-}
-
-/// How far the bookmark is: the done part in green on the white of the whole discography.
-class BookmarkBar extends StatelessWidget {
-  const BookmarkBar({super.key, required this.value, this.height = 6});
-
-  final double value; // 0..1
-  final double height;
-
-  @override
-  Widget build(BuildContext context) => LinearProgressIndicator(
-        value: value,
-        minHeight: height,
-        color: CnsColors.green,
-        backgroundColor: Colors.white,
-        borderRadius: BorderRadius.circular(height / 2),
-      );
 }

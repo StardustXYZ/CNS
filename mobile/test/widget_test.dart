@@ -16,9 +16,9 @@ void main() {
   }
 
   String selectedPage(WidgetTester tester) =>
-      cnsPages[tester.widget<NavigationBar>(find.byType(NavigationBar)).selectedIndex].label;
+      cnsPages[tester.widget<CnsMenu>(find.byType(CnsMenu)).selectedIndex].label;
 
-  Finder menuItem(String label) => find.descendant(of: find.byType(NavigationBar), matching: find.text(label));
+  Finder menuItem(String label) => find.descendant(of: find.byType(CnsMenu), matching: find.text(label));
 
   testWidgets('il titolo e le quattro voci del menu, come il web', (tester) async {
     await openApp(tester);
@@ -36,7 +36,7 @@ void main() {
     await tester.tap(menuItem('Novità'));
     await tester.pumpAndSettle();
     expect(selectedPage(tester), 'Novità');
-    expect(find.text('Le uscite nuove degli artisti in Controllare, dalla più recente.'), findsOneWidget);
+    expect(find.text('Le uscite nuove degli artisti in Controllare.'), findsOneWidget);
     await tester.tap(menuItem('Impostazioni'));
     await tester.pumpAndSettle();
     expect(find.text('Account'), findsOneWidget); // the real page, no longer the placeholder

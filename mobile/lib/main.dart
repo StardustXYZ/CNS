@@ -1,7 +1,9 @@
 import 'dart:async';
 
 import 'package:firebase_core/firebase_core.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 
@@ -30,6 +32,11 @@ import 'theme.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  LicenseRegistry.addLicense(() async* {
+    for (final (family, file) in [('Inter', 'Inter'), ('Bricolage Grotesque', 'Bricolage')]) {
+      yield LicenseEntryWithLineBreaks([family], await rootBundle.loadString('assets/fonts/OFL-$file.txt'));
+    }
+  });
   AccountBackend? accountBackend;
   ArtistsBackend? artistsBackend;
   NewsBackend? newsBackend;
@@ -77,15 +84,8 @@ Future<void> main() async {
   );
   // A few seconds after opening, without slowing the start
   if (updates != null) Timer(const Duration(seconds: 3), updates.check);
-  // Notifications: with the app open a message at the bottom; a tap opens Novità
+  // A tap on an Android notification opens Novità.
   if (push != null) {
-    push.foreground().listen(
-      (text) {
-        if (notifications?.on == true) {
-          messengerKey.currentState?.showSnackBar(SnackBar(content: Text(text), duration: const Duration(seconds: 8)));
-        }
-      },
-    );
     push.openedLinks().listen((uri) => widgetLink.value = uri);
     try {
       final opened = await push.initialLink();
@@ -105,9 +105,6 @@ Future<void> main() async {
     debugPrint('Widget non disponibili: $err');
   }
 }
-
-/// For the messages at the bottom of the screen shown from outside the pages (notifications).
-final messengerKey = GlobalKey<ScaffoldMessengerState>();
 
 /// CNS (Chi Ni Sindimu): the releases of the artists you follow, on the phone.
 class CnsApp extends StatelessWidget {
@@ -155,7 +152,9 @@ class CnsApp extends StatelessWidget {
                     child: MaterialApp(
                       title: 'CNS',
                       debugShowCheckedModeBanner: false,
-                      scaffoldMessengerKey: messengerKey,
+                      builder: (context, child) => AnnotatedRegion<SystemUiOverlayStyle>(
+                        value: cnsOverlay, child: child!,
+                      ),
                       theme: cnsTheme(),
                       // Flutter's own texts (dates, "Annulla", "Incolla"…) in Italian
                       locale: const Locale('it'),

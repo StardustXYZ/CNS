@@ -4,7 +4,13 @@ import '../data/artists.dart';
 import '../data/discografia.dart' show dateLabel, kinds, spotifySearchUrl;
 import '../data/news.dart';
 import '../theme.dart';
-import 'account_pages.dart' show attempt, say;
+import '../widgets/controls.dart';
+import '../widgets/feedback.dart';
+import '../widgets/icons.dart';
+import '../widgets/navigation.dart';
+import '../widgets/vinyl.dart';
+import 'account_pages.dart' show attempt;
+import 'app_info.dart';
 import 'artist_page.dart';
 import 'list_pages.dart' show ArtistsScope;
 import 'widgets.dart';
@@ -22,59 +28,39 @@ class NovitaPage extends StatelessWidget {
   const NovitaPage({super.key});
 
   Future<void> _clear(BuildContext context, NewsStore news) async {
-    final ok = await showDialog<bool>(
-      context: context,
-      builder: (dialog) => AlertDialog(
-        title: const Text('Svuotare le Novità?'),
-        content: Text('Cancello tutte le ${news.novita.length} Novità, anche nell’app web. '
-            'Le uscite restano nella discografia degli artisti.'),
-        actions: [
-          TextButton(onPressed: () => Navigator.of(dialog).pop(false), child: const Text('Annulla')),
-          FilledButton(
-            style: FilledButton.styleFrom(backgroundColor: CnsColors.red),
-            onPressed: () => Navigator.of(dialog).pop(true),
-            child: const Text('Svuota'),
-          ),
-        ],
-      ),
-    );
-    if (ok == true && context.mounted) await attempt(context, news.clear);
+    final ok = await confirmAction(context, title: 'Svuotare le Novità?',
+      message: 'Cancello tutte le ${news.novita.length} Novità, anche nell’app web. Le uscite restano nella discografia degli artisti.',
+      confirm: 'Svuota', danger: true);
+    if (ok && context.mounted) await attempt(context, news.clear);
   }
 
   @override
   Widget build(BuildContext context) {
     final news = NewsScope.of(context);
     final coming = news.comingSoon();
-    return ListView(
-      padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
+    final status = switch (news.state) {
+      LoadState.error => PageStatus(
+        title: 'Non riesco a leggere le Novità', detail: 'Controlla la connessione e riprova.',
+        vinyl: const Vinyl(label: CnsColors.redBorder),
+        actions: [CnsButton('Riprova', glyph: CnsGlyph.retry, onPressed: news.retry)],
+      ),
+      LoadState.loading || LoadState.idle => const PageStatus(
+        title: 'Carico le Novità', detail: 'Un momento.', vinyl: Vinyl(arm: true, spinning: true)),
+      LoadState.ok when news.novita.isEmpty => const PageStatus(
+        title: 'Nessuna novità per ora', detail: 'Quando un artista di Controllare pubblica qualcosa, la trovi qui.',
+        vinyl: Vinyl(label: CnsColors.surface2),
+      ),
+      LoadState.ok => null,
+    };
+    return TabBody(
+      index: novitaIndex, banner: const UpdateBanner(), status: status,
       children: [
-        const Text('Novità', style: TextStyle(fontSize: 24, fontWeight: FontWeight.w700)),
-        const SizedBox(height: 2),
-        const Text('Le uscite nuove degli artisti in Controllare, dalla più recente.',
-            style: TextStyle(fontSize: 14, color: CnsColors.textMuted)),
         if (coming.isNotEmpty) ...[
           const SectionTitle('In arrivo'),
           for (final n in coming) AnnouncementTile(item: n, today: news.today),
           const SectionTitle('Uscite'),
-        ] else
-          const SizedBox(height: 12),
-        if (news.state == LoadState.error)
-          Text(news.error ?? 'Non riesco a leggere le Novità.', style: const TextStyle(color: CnsColors.red))
-        else if (news.state == LoadState.loading && news.novita.isEmpty)
-          const Padding(padding: EdgeInsets.all(24), child: Center(child: CircularProgressIndicator()))
-        else if (news.novita.isEmpty)
-          const Padding(
-            padding: EdgeInsets.symmetric(vertical: 32, horizontal: 8),
-            child: Column(children: [
-              Icon(Icons.notifications_none, size: 48, color: CnsColors.accent),
-              SizedBox(height: 12),
-              Text('Nessuna novità per ora.', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600)),
-              SizedBox(height: 6),
-              Text('Quando un artista di Controllare pubblica qualcosa, la trovi qui.',
-                  textAlign: TextAlign.center, style: TextStyle(fontSize: 13, color: CnsColors.textMuted)),
-            ]),
-          )
-        else ...[
+        ],
+        if (status == null) ...[
           const Padding(
             padding: EdgeInsets.only(bottom: 4),
             child: Text('Scorri un’uscita verso sinistra per toglierla.',
@@ -207,7 +193,7 @@ class AnnouncementTile extends StatelessWidget {
             else
               Text(_kindLabel(n.tipo), style: const TextStyle(fontSize: 12, color: CnsColors.textMuted)),
             Text(daysLeftLabel(n.data, today),
-                style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: isToday ? CnsColors.accent : CnsColors.yellow)),
+                style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: isToday ? CnsColors.accent : CnsColors.aqua)),
             const SizedBox(height: 4),
             Wrap(spacing: 8, children: [
               if (isToday)

@@ -5,6 +5,9 @@ import '../data/backup.dart';
 import '../data/copia.dart' show BackupError, ParsedBackup;
 import '../data/notifications.dart';
 import '../theme.dart';
+import '../widgets/controls.dart';
+import '../widgets/feedback.dart';
+import '../widgets/navigation.dart';
 import 'account_pages.dart';
 import 'app_info.dart';
 
@@ -39,8 +42,8 @@ class ImpostazioniPage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return ListView(
-      padding: const EdgeInsets.all(16),
+    return TabBody(
+      index: 3, banner: const UpdateBanner(),
       children: [
         const AccountCard(),
         const NotificationsCard(),
@@ -190,21 +193,10 @@ class _BackupCardState extends State<BackupCard> {
 
   Future<bool> _confirm(ParsedBackup backup) async {
     final skipped = backup.skipped > 0 ? ' (${backup.skipped} non validi verranno saltati)' : '';
-    return await showDialog<bool>(
-          context: context,
-          builder: (dialog) => AlertDialog(
-            title: const Text('Ripristinare la copia?'),
-            content: Text(
-              'Ripristino ${backup.artists.length} artisti dalla copia$skipped. '
-              'Quelli con lo stesso codice verranno sostituiti, gli altri restano.',
-            ),
-            actions: [
-              TextButton(onPressed: () => Navigator.of(dialog).pop(false), child: const Text('Annulla')),
-              FilledButton(onPressed: () => Navigator.of(dialog).pop(true), child: const Text('Ripristina')),
-            ],
-          ),
-        ) ==
-        true;
+    return confirmAction(context, title: 'Ripristinare la copia?',
+      message: 'Ripristino ${backup.artists.length} artisti dalla copia$skipped. '
+          'Quelli con lo stesso codice verranno sostituiti, gli altri restano.',
+      confirm: 'Ripristina');
   }
 
   @override
@@ -301,26 +293,12 @@ class NotificationsCard extends StatelessWidget {
 
 /// "Elimina l'account", after asking: the data in Firebase and the account go away for good.
 Future<void> confirmDeleteAccount(BuildContext context, AccountStore account) async {
-  final ok = await showDialog<bool>(
-    context: context,
-    builder: (dialog) => AlertDialog(
-      title: const Text('Eliminare l’account?'),
-      content: const Text(
-        'Cancello da Firebase i tuoi artisti con note e segnalibri, le Novità, le uscite in '
+  final ok = await confirmAction(context, title: 'Eliminare l’account?',
+    message: 'Cancello da Firebase i tuoi artisti con note e segnalibri, le Novità, le uscite in '
         'arrivo, i telefoni registrati per le notifiche e l’account stesso, anche per l’app web. '
         'Non si può annullare: prima, se vuoi, salva la copia di sicurezza.',
-      ),
-      actions: [
-        TextButton(onPressed: () => Navigator.of(dialog).pop(false), child: const Text('Annulla')),
-        FilledButton(
-          style: FilledButton.styleFrom(backgroundColor: CnsColors.red),
-          onPressed: () => Navigator.of(dialog).pop(true),
-          child: const Text('Elimina'),
-        ),
-      ],
-    ),
-  );
-  if (ok != true || !context.mounted) return;
+    confirm: 'Elimina', danger: true);
+  if (!ok || !context.mounted) return;
   final messenger = ScaffoldMessenger.of(context);
   var deleted = false;
   Future<void> delete() async {
@@ -348,7 +326,7 @@ Future<void> confirmDeleteAccount(BuildContext context, AccountStore account) as
 
 /// The password again, before deleting an e-mail account (null if the window is closed).
 Future<String?> _askPassword(BuildContext context, String email) =>
-    showDialog<String>(context: context, builder: (_) => _PasswordDialog(email: email));
+    showDialog<String>(context: context, animationStyle: motionStyle(context), builder: (_) => _PasswordDialog(email: email));
 
 class _PasswordDialog extends StatefulWidget {
   const _PasswordDialog({required this.email});
@@ -370,28 +348,22 @@ class _PasswordDialogState extends State<_PasswordDialog> {
 
   @override
   Widget build(BuildContext context) {
-    return AlertDialog(
-      title: const Text('Conferma chi sei'),
+    return CnsDialog(
+      title: 'Conferma chi sei',
       content: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Text('Per sicurezza scrivi di nuovo la password di ${widget.email}.'),
           const SizedBox(height: 12),
-          TextField(
-            controller: _field,
-            obscureText: true,
-            autofocus: true,
-            autofillHints: const [AutofillHints.password],
-            decoration: const InputDecoration(labelText: 'Password'),
+          CnsField(
+            label: 'Password', controller: _field,
+            obscure: true, autofocus: true, autofillHints: const [AutofillHints.password],
             onSubmitted: (v) => Navigator.of(context).pop(v),
           ),
         ],
       ),
-      actions: [
-        TextButton(onPressed: () => Navigator.of(context).pop(), child: const Text('Annulla')),
-        FilledButton(onPressed: () => Navigator.of(context).pop(_field.text), child: const Text('Conferma')),
-      ],
+      confirm: 'Conferma', onConfirm: () => Navigator.of(context).pop(_field.text),
     );
   }
 }

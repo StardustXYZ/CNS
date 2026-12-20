@@ -6,7 +6,12 @@ import '../data/discografia.dart';
 import '../data/discography_store.dart';
 import '../data/segnalibro.dart';
 import '../theme.dart';
-import 'account_pages.dart' show attempt, say;
+import '../widgets/controls.dart';
+import '../widgets/feedback.dart';
+import '../widgets/icons.dart';
+import '../widgets/navigation.dart';
+import '../widgets/vinyl.dart' show Vinyl;
+import 'account_pages.dart' show attempt;
 import 'list_pages.dart';
 import 'novita_page.dart';
 import 'related_artists.dart';
@@ -82,22 +87,10 @@ class _ArtistPageState extends State<ArtistPage> {
   }
 
   Future<void> _remove(SavedArtist a) async {
-    final ok = await showDialog<bool>(
-      context: context,
-      builder: (dialog) => AlertDialog(
-        title: Text('Togliere ${a.nome}?'),
-        content: const Text('Sparisce dalle tue liste, anche nell’app web. La nota e il segnalibro andranno persi.'),
-        actions: [
-          TextButton(onPressed: () => Navigator.of(dialog).pop(false), child: const Text('Annulla')),
-          FilledButton(
-            style: FilledButton.styleFrom(backgroundColor: CnsColors.red),
-            onPressed: () => Navigator.of(dialog).pop(true),
-            child: const Text('Togli'),
-          ),
-        ],
-      ),
-    );
-    if (ok != true || !mounted) return;
+    final ok = await confirmAction(context, title: 'Togliere ${a.nome}?',
+      message: 'Sparisce dalle tue liste, anche nell’app web. La nota e il segnalibro andranno persi.',
+      confirm: 'Togli', danger: true);
+    if (!ok || !mounted) return;
     _leaving = true;
     _noteSaved = null; // nothing left to save
     if (await attempt(context, () => _store!.remove(a.id)) && mounted) {
@@ -114,7 +107,7 @@ class _ArtistPageState extends State<ArtistPage> {
     final a = store.byId(widget.artistId);
     if (a == null) {
       return Scaffold(
-        appBar: AppBar(),
+        appBar: const CnsAppBar(''),
         body: Center(
           child: Text(
             _leaving ? '' : 'Questo artista non è più nelle tue liste.',
@@ -136,7 +129,7 @@ class _ArtistPageState extends State<ArtistPage> {
         : null;
 
     return Scaffold(
-      appBar: AppBar(title: Text(a.nome, overflow: TextOverflow.ellipsis)),
+      appBar: CnsAppBar(a.nome),
       body: RefreshIndicator(
         onRefresh: () async => discos.ensure(a.id, force: true),
         child: ListView(
@@ -147,11 +140,9 @@ class _ArtistPageState extends State<ArtistPage> {
             if (a.lista == Lists.recuperando) ..._bookmark(a, entry, groups, queue),
             if (a.lista == Lists.controllare) ..._alerts(a),
             const SectionTitle('Lista'),
-            SegmentedButton<String>(
-              showSelectedIcon: false,
-              segments: [for (final e in Lists.labels.entries) ButtonSegment(value: e.key, label: Text(e.value))],
-              selected: {a.lista},
-              onSelectionChanged: (s) => attempt(context, () => store.update(a.id, {'lista': s.first})),
+            CnsSegments<String>(
+              labels: Lists.labels, value: a.lista,
+              onChanged: (value) => attempt(context, () => store.update(a.id, {'lista': value})),
             ),
             const SectionTitle('Nota'),
             TextField(
@@ -171,15 +162,7 @@ class _ArtistPageState extends State<ArtistPage> {
             const SizedBox(height: 24),
             Align(
               alignment: Alignment.centerLeft,
-              child: OutlinedButton.icon(
-                style: OutlinedButton.styleFrom(
-                  foregroundColor: CnsColors.red,
-                  side: const BorderSide(color: CnsColors.red),
-                ),
-                onPressed: () => _remove(a),
-                icon: const Icon(Icons.delete_outline),
-                label: const Text('Togli dalle liste'),
-              ),
+              child: CnsButton('Togli dalle liste', glyph: CnsGlyph.remove, tone: ButtonTone.remove, onPressed: () => _remove(a)),
             ),
           ],
         ),
@@ -233,7 +216,7 @@ class _ArtistPageState extends State<ArtistPage> {
     if (queue == null) {
       body = Text(
         entry.state == LoadState.error
-            ? 'Discografia non caricata: il segnalibro tornerà quando Deezer risponde.'
+            ? 'Il segnalibro torna appena Deezer risponde. Quello che hai segnato è salvato.'
             : 'Carico la discografia da Deezer…',
         style: TextStyle(color: entry.state == LoadState.error ? CnsColors.red : CnsColors.textMuted),
       );
@@ -297,10 +280,10 @@ class _ArtistPageState extends State<ArtistPage> {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(g.main.title, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
-                  Text(
-                    '${kinds[g.kind]!.label} · ${dateLabel(g.date)}',
-                    style: const TextStyle(fontSize: 12, color: CnsColors.textMuted),
-                  ),
+                  Wrap(crossAxisAlignment: WrapCrossAlignment.center, spacing: 6, children: [
+                    ReleaseTag(g.kind),
+                    Text(dateLabel(g.date), style: CnsText.caption),
+                  ]),
                 ],
               ),
             ),
@@ -316,12 +299,11 @@ class _ArtistPageState extends State<ArtistPage> {
           children: [
             FilledButton.icon(
               onPressed: () => _saveBookmark(a, groups, {'fatte': mark(fatte, g.key, listened, _now)}),
-              icon: const Icon(Icons.check),
+              icon: const CnsIcon(CnsGlyph.check),
               label: const Text('Ascoltato'),
             ),
-            OutlinedButton(
+            CnsButton('Salta', glyph: CnsGlyph.skip, tone: ButtonTone.secondary,
               onPressed: () => _saveBookmark(a, groups, {'fatte': mark(fatte, g.key, skipped, _now)}),
-              child: const Text('Salta'),
             ),
             if (fatte.isNotEmpty)
               TextButton.icon(
@@ -358,8 +340,7 @@ class _ArtistPageState extends State<ArtistPage> {
               runSpacing: 6,
               children: [
                 for (final e in kinds.entries)
-                  FilterChip(
-                    label: Text(e.value.plural),
+                  KindPill(e.key,
                     selected: chosen.contains(e.key),
                     onSelected: (on) {
                       final next = on ? [...chosen, e.key] : chosen.where((k) => k != e.key).toList();
@@ -385,13 +366,7 @@ class _ArtistPageState extends State<ArtistPage> {
     ];
   }
 
-  Widget _card(List<Widget> children) => Container(
-    padding: const EdgeInsets.all(14),
-    decoration: BoxDecoration(
-      color: CnsColors.surface,
-      borderRadius: BorderRadius.circular(10),
-      border: Border.all(color: CnsColors.green),
-    ),
+  Widget _card(List<Widget> children) => CnsCard(
     child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: children),
   );
 
@@ -417,8 +392,7 @@ class _ArtistPageState extends State<ArtistPage> {
         runSpacing: 6,
         children: [
           for (final e in kinds.entries)
-            FilterChip(
-              label: Text(e.value.plural),
+            KindPill(e.key,
               selected: chosen.contains(e.key),
               onSelected: (on) {
                 final next = on ? [...chosen, e.key] : chosen.where((k) => k != e.key).toList();
@@ -451,26 +425,20 @@ class _ArtistPageState extends State<ArtistPage> {
       out.add(
         const Padding(
           padding: EdgeInsets.symmetric(vertical: 16),
-          child: Row(
-            children: [
-              SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2)),
-              SizedBox(width: 10),
-              Text('Carico la discografia da Deezer…', style: TextStyle(color: CnsColors.textMuted)),
-            ],
-          ),
+          child: Row(spacing: 10, children: [
+            Vinyl(size: 40, spinning: true),
+            Expanded(child: Text('Carico la discografia da Deezer…', style: CnsText.subtitle)),
+          ]),
         ),
       );
       return out;
     }
     if (entry.state == LoadState.error) {
-      out.addAll([
-        Text('Discografia non caricata: ${entry.error}', style: const TextStyle(color: CnsColors.red)),
-        const SizedBox(height: 8),
-        Align(
-          alignment: Alignment.centerLeft,
-          child: OutlinedButton(onPressed: () => discos.ensure(a.id, force: true), child: const Text('Riprova')),
-        ),
-      ]);
+      out.add(RetryCard(
+        title: 'Discografia non caricata',
+        detail: 'Deezer non risponde. Riprova tra qualche minuto.',
+        onRetry: () => discos.ensure(a.id, force: true),
+      ));
       return out;
     }
     final counts = countKinds(groups);
@@ -563,10 +531,10 @@ class _ArtistPageState extends State<ArtistPage> {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(r.title, style: const TextStyle(fontWeight: FontWeight.w600)),
-                      Text(
-                        '${kinds[g.kind]!.label} · ${dateLabel(g.date)}${r.explicit ? ' · 🅴' : ''}',
-                        style: const TextStyle(fontSize: 12, color: CnsColors.textMuted),
-                      ),
+                      Wrap(crossAxisAlignment: WrapCrossAlignment.center, spacing: 6, children: [
+                        ReleaseTag(g.kind, compact: true),
+                        Text('${dateLabel(g.date)}${r.explicit ? ' · 🅴' : ''}', style: CnsText.caption),
+                      ]),
                       if (songsProgress(a, g) case final songs? when done == null)
                         Text(songs, style: const TextStyle(fontSize: 12, color: CnsColors.accent)),
                       const SizedBox(height: 4),
@@ -585,13 +553,8 @@ class _ArtistPageState extends State<ArtistPage> {
                   ? Wrap(
                       crossAxisAlignment: WrapCrossAlignment.center,
                       children: [
-                        Chip(
-                          visualDensity: VisualDensity.compact,
-                          label: Text(done.state == skipped ? 'Saltato' : '✓ Ascoltato'),
-                          backgroundColor: done.state == skipped
-                              ? CnsColors.surface2
-                              : CnsColors.green.withValues(alpha: 0.3),
-                        ),
+                        StatusTag(done.state == skipped ? 'Saltato' : '✓ Ascoltato',
+                          color: done.state == skipped ? CnsColors.textMuted : CnsColors.accent),
                         TextButton(
                           onPressed: () => _saveBookmark(a, groups, {'fatte': unmark(a.fatte, g.key)}),
                           child: const Text('annulla'),

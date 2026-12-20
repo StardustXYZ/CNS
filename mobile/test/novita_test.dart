@@ -104,7 +104,7 @@ void main() {
       return app;
     }
 
-    Finder menu(String label) => find.descendant(of: find.byType(NavigationBar), matching: find.text(label));
+    Finder menu(String label) => find.descendant(of: find.byType(CnsMenu), matching: find.text(label));
 
     testWidgets('le nuove contate nel menu finché non apri la pagina', (tester) async {
       final app = await open(tester, before: (app) {
@@ -114,7 +114,7 @@ void main() {
           novita('2', 'Vecchia', 'Ava Max', '4050205', DateTime(2026, 11, 14, 9)),
         ];
       });
-      expect(find.descendant(of: find.byType(NavigationBar), matching: find.text('1')), findsOneWidget);
+      expect(find.descendant(of: find.byType(CnsMenu), matching: find.text('1')), findsOneWidget);
       await tester.tap(menu('Novità'));
       await tester.pumpAndSettle();
       expect(find.text('Nuova'), findsOneWidget);
@@ -146,7 +146,7 @@ void main() {
       expect(find.text('esce il 20/11/2026 (tra 5 giorni)'), findsOneWidget);
       expect(find.text('Spotify'), findsOneWidget); // solo quella di oggi
       expect(find.text('Apple Music'), findsNWidgets(2));
-      expect(find.text('Nessuna novità per ora.'), findsOneWidget);
+      expect(find.text('Nessuna novità per ora'), findsOneWidget);
     });
 
     testWidgets('togli una Novità scorrendo, o svuotale tutte con conferma', (tester) async {
@@ -168,7 +168,7 @@ void main() {
       await tester.tap(find.widgetWithText(FilledButton, 'Svuota'));
       await tester.pumpAndSettle();
       expect(app.newsBackend.novita['capo'], isEmpty);
-      expect(find.text('Nessuna novità per ora.'), findsOneWidget);
+      expect(find.text('Nessuna novità per ora'), findsOneWidget);
     });
 
     testWidgets("In arrivo anche nella pagina dell'artista", (tester) async {
@@ -188,7 +188,7 @@ void main() {
       });
       widgetLink.value = Uri.parse('cns://novita');
       await tester.pumpAndSettle();
-      expect(tester.widget<NavigationBar>(find.byType(NavigationBar)).selectedIndex, novitaIndex);
+      expect(tester.widget<CnsMenu>(find.byType(CnsMenu)).selectedIndex, novitaIndex);
       widgetLink.value = Uri.parse('cns://artista/7');
       await tester.pumpAndSettle();
       expect(find.text('Segnalibro'), findsOneWidget); // la pagina di ENHYPEN, in Recuperando

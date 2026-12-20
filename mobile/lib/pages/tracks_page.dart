@@ -4,6 +4,7 @@ import '../data/artists.dart';
 import '../data/discografia.dart';
 import '../data/segnalibro.dart';
 import '../theme.dart';
+import '../widgets/navigation.dart';
 import 'account_pages.dart' show attempt;
 import 'list_pages.dart' show ArtistsScope;
 import 'widgets.dart';
@@ -25,7 +26,7 @@ class TracksPage extends StatelessWidget {
     final discos = DiscographyScope.of(context);
     final r = group.main;
     return Scaffold(
-      appBar: AppBar(title: Text(r.title, overflow: TextOverflow.ellipsis)),
+      appBar: CnsAppBar(r.title),
       body: FutureBuilder<List<Track>>(
         future: discos.tracks(r.id),
         builder: (context, snap) {

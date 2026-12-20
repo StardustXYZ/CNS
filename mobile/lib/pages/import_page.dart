@@ -4,7 +4,9 @@ import '../data/artists.dart';
 import '../data/deezer.dart';
 import '../data/importer.dart';
 import '../theme.dart';
-import 'account_pages.dart' show say;
+import '../widgets/controls.dart';
+import '../widgets/feedback.dart' show say;
+import '../widgets/navigation.dart';
 import 'list_pages.dart';
 
 /// Import many artists at once: the favourite artists of a public Deezer profile, or a list
@@ -95,7 +97,7 @@ class _ImportPageState extends State<ImportPage> {
     final store = ArtistsScope.of(context);
     final found = _found;
     return Scaffold(
-      appBar: AppBar(title: const Text('Importa artisti')),
+      appBar: const CnsAppBar('Importa artisti'),
       body: found == null ? _form() : _review(store, found),
     );
   }
@@ -105,19 +107,14 @@ class _ImportPageState extends State<ImportPage> {
     return ListView(
       padding: const EdgeInsets.all(16),
       children: [
-        SegmentedButton<_Source>(
-          segments: const [
-            ButtonSegment(value: _Source.profile, label: Text('Profilo Deezer'), icon: Icon(Icons.person)),
-            ButtonSegment(value: _Source.names, label: Text('Elenco di nomi'), icon: Icon(Icons.list)),
-          ],
-          selected: {_source},
-          onSelectionChanged: _searching
-              ? null
-              : (s) => setState(() {
-                    _source = s.first;
-                    _problem = null;
-                    _input.clear();
-                  }),
+        CnsSegments<_Source>(
+          labels: const {_Source.profile: 'Profilo Deezer', _Source.names: 'Elenco di nomi'},
+          value: _source,
+          onChanged: _searching ? null : (s) => setState(() {
+            _source = s;
+            _problem = null;
+            _input.clear();
+          }),
         ),
         const SizedBox(height: 14),
         Text(
@@ -246,13 +243,10 @@ class _ImportPageState extends State<ImportPage> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                SegmentedButton<String>(
-                  segments: const [
-                    ButtonSegment(value: Lists.controllare, label: Text('In Controllare')),
-                    ButtonSegment(value: Lists.recuperando, label: Text('In Recuperando')),
-                  ],
-                  selected: {_destination},
-                  onSelectionChanged: _saving ? null : (s) => setState(() => _destination = s.first),
+                CnsSegments<String>(
+                  labels: const {Lists.controllare: 'In Controllare', Lists.recuperando: 'In Recuperando'},
+                  value: _destination,
+                  onChanged: _saving ? null : (s) => setState(() => _destination = s),
                 ),
                 const SizedBox(height: 8),
                 Row(

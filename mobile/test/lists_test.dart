@@ -1,4 +1,6 @@
 import 'package:cns/data/artists.dart';
+import 'package:cns/widgets/navigation.dart';
+import 'package:cns/widgets/controls.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -17,7 +19,7 @@ void main() {
     return app;
   }
 
-  Finder menu(String label) => find.descendant(of: find.byType(NavigationBar), matching: find.text(label));
+  Finder menu(String label) => find.descendant(of: find.byType(CnsMenu), matching: find.text(label));
 
   void seed(TestApp app, List<(String, String, String)> artists) {
     app.artistsBackend.docs['capo'] = {
@@ -35,7 +37,7 @@ void main() {
     final names = tester.widgetList<ListTile>(find.byType(ListTile)).map((t) => (t.title as Text).data).toList();
     expect(names, ['ávalanche', 'Zucchero']);
     expect(find.text('1,2 mln di fan'), findsNWidgets(2));
-    expect(find.descendant(of: find.byType(NavigationBar), matching: find.text('2')), findsOneWidget);
+    expect(find.descendant(of: find.byType(CnsMenu), matching: find.text('2')), findsOneWidget);
     await tester.tap(menu('Recuperando'));
     await tester.pumpAndSettle();
     expect(find.text('Måneskin'), findsOneWidget);
@@ -45,14 +47,14 @@ void main() {
 
   testWidgets('lista vuota: il messaggio e i pulsanti per aggiungere', (tester) async {
     await openApp(tester);
-    expect(find.text('Nessun artista da controllare per ora.'), findsOneWidget);
-    expect(find.text('Aggiungi artista'), findsOneWidget);
-    expect(find.text('Importa'), findsOneWidget);
+    expect(find.text('Nessun artista da controllare'), findsOneWidget);
+    expect(find.text('Aggiungi un artista'), findsOneWidget);
+    expect(find.text('Importa da Deezer'), findsOneWidget);
   });
 
   testWidgets('cerca e aggiungi; poi "Già in lista", e "Sposta qui" da un\'altra lista', (tester) async {
     final app = await openApp(tester);
-    await tester.tap(find.text('Aggiungi artista'));
+    await tester.tap(find.text('Aggiungi un artista'));
     await tester.pumpAndSettle();
     await tester.enterText(find.byType(TextField), 'Amy Lee');
     await tester.pump(const Duration(milliseconds: 400));
@@ -73,7 +75,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(menu('Recuperando'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Aggiungi artista'));
+    await tester.tap(find.text('Aggiungi un artista'));
     await tester.pumpAndSettle();
     await tester.enterText(find.byType(TextField), 'https://www.deezer.com/it/artist/15741');
     await tester.pump(const Duration(milliseconds: 400));
@@ -88,7 +90,7 @@ void main() {
     final app = await openApp(tester, before: (app) => seed(app, [('27', 'Daft Punk', Lists.controllare)]));
     await tester.tap(find.text('Daft Punk'));
     await tester.pumpAndSettle();
-    await tester.tap(find.descendant(of: find.byType(SegmentedButton<String>), matching: find.text('Archivio')));
+    await tester.tap(find.descendant(of: find.byType(CnsSegments<String>), matching: find.text('Archivio')));
     await tester.pumpAndSettle();
     expect(app.artistsBackend.saved('capo', '27')!.lista, Lists.archivio);
     await tester.scrollUntilVisible(find.text('Togli dalle liste'), 300, scrollable: find.byType(Scrollable).first);
@@ -98,7 +100,7 @@ void main() {
     await tester.tap(find.widgetWithText(FilledButton, 'Togli'));
     await tester.pumpAndSettle();
     expect(app.artistsBackend.docs['capo'], isEmpty);
-    expect(find.text('Nessun artista da controllare per ora.'), findsOneWidget); // back to the list
+    expect(find.text('Nessun artista da controllare'), findsOneWidget); // back to the list
   });
 
   testWidgets('sceglie l’omonimo con meno fan dai brani, senza preselezione', (tester) async {
@@ -106,7 +108,7 @@ void main() {
       deezerArtist('10', 'Delta', fans: 100),
       deezerArtist('21', 'Delta', fans: 200),
     ]));
-    await tester.tap(find.text('Importa'));
+    await tester.tap(find.text('Importa da Deezer'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Elenco di nomi'));
     await tester.pumpAndSettle();
@@ -125,7 +127,7 @@ void main() {
 
   testWidgets("importa da un elenco: controllo, spunte e destinazione", (tester) async {
     final app = await openApp(tester, before: (app) => seed(app, [('13', 'Eminem', Lists.controllare)]));
-    await tester.tap(find.text('Importa'));
+    await tester.tap(find.byTooltip('Importa artisti'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Elenco di nomi'));
     await tester.pumpAndSettle();
@@ -151,7 +153,7 @@ void main() {
 
   testWidgets('importa da un profilo privato: il messaggio spiega cosa fare', (tester) async {
     await openApp(tester);
-    await tester.tap(find.text('Importa'));
+    await tester.tap(find.text('Importa da Deezer'));
     await tester.pumpAndSettle();
     await tester.enterText(find.byType(TextField), 'https://www.deezer.com/it/profile/1');
     await tester.tap(find.text('Cerca su Deezer'));

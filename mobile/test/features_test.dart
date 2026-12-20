@@ -1,6 +1,7 @@
 import 'package:cns/data/artists.dart';
 import 'package:cns/data/discografia.dart';
 import 'package:cns/data/segnalibro.dart';
+import 'package:cns/widgets/navigation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -30,7 +31,7 @@ void main() {
     await tester.tap(find.text('Accedi con Google'));
     await tester.pumpAndSettle();
     if (lista == Lists.recuperando) {
-      await tester.tap(find.descendant(of: find.byType(NavigationBar), matching: find.text('Recuperando')));
+      await tester.tap(find.descendant(of: find.byType(CnsMenu), matching: find.text('Recuperando')));
       await tester.pumpAndSettle();
     }
     return app;
@@ -95,6 +96,8 @@ void main() {
     await tester.scrollUntilVisible(find.text('Ti potrebbero piacere'), 300, scrollable: pageScroll());
     expect(find.text('Daft Punk'), findsOneWidget);
     expect(find.text('Eminem'), findsNothing); // già in Controllare
+    await tester.ensureVisible(find.byTooltip('Aggiungi Daft Punk'));
+    await tester.pumpAndSettle();
     await tester.tap(find.byTooltip('Aggiungi Daft Punk'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Aggiungi a Recuperando'));

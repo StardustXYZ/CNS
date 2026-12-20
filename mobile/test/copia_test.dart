@@ -7,6 +7,7 @@ import 'package:cns/data/artists.dart';
 import 'package:cns/data/backup.dart';
 import 'package:cns/data/copia.dart';
 import 'package:cns/pages/impostazioni_page.dart';
+import 'package:cns/widgets/navigation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -130,7 +131,7 @@ void main() {
       await tester.pumpWidget(app.widget);
       await tester.tap(find.text('Accedi con Google'));
       await tester.pumpAndSettle();
-      await tester.tap(find.descendant(of: find.byType(NavigationBar), matching: find.text('Impostazioni')));
+      await tester.tap(find.descendant(of: find.byType(CnsMenu), matching: find.text('Impostazioni')));
       await tester.pumpAndSettle();
       await tester.scrollUntilVisible(find.text('Salva la copia'), 300, scrollable: settingsScroll());
       await tester.pumpAndSettle();

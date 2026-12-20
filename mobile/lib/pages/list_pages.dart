@@ -5,6 +5,12 @@ import '../data/deezer.dart';
 import '../data/discografia.dart' show groupReleases;
 import '../data/segnalibro.dart' show queueOf;
 import '../theme.dart';
+import '../widgets/controls.dart';
+import '../widgets/feedback.dart';
+import '../widgets/icons.dart';
+import '../widgets/navigation.dart';
+import '../widgets/vinyl.dart';
+import 'app_info.dart';
 import 'artist_page.dart';
 import 'import_page.dart';
 import 'random_pick.dart';
@@ -67,100 +73,79 @@ class ArtistListPage extends StatelessWidget {
 
   final String lista;
 
-  static const _texts = {
-    Lists.controllare: (
-      'Gli artisti con cui sei in pari: aspetti le loro uscite nuove.',
-      'Nessun artista da controllare per ora.',
-      'Aggiungili con il pulsante qui sopra: ti arriverà una notifica a ogni uscita nuova.',
-    ),
-    Lists.recuperando: (
-      "Le discografie da ascoltare dall'inizio, una uscita alla volta.",
-      'Nessuna discografia da recuperare per ora.',
-      "Aggiungi gli artisti di cui vuoi ascoltare tutto, dal primo album.",
-    ),
-  };
-
   @override
   Widget build(BuildContext context) {
     final store = ArtistsScope.of(context);
-    final (subtitle, emptyText, emptyNote) = _texts[lista]!;
+    final catchUp = lista == Lists.recuperando;
     final list = store.inList(lista);
-    final archived = lista == Lists.recuperando ? store.inList(Lists.archivio) : const <SavedArtist>[];
-    return ListView(
-      padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
+    final archived = catchUp ? store.inList(Lists.archivio) : const <SavedArtist>[];
+    void add() => Navigator.push(context, MaterialPageRoute(builder: (_) => SearchPage(lista: lista)));
+    void importArtists() => Navigator.push(context, MaterialPageRoute(builder: (_) => ImportPage(lista: lista)));
+    final empty = store.state == LoadState.ok && list.isEmpty;
+    final status = switch (store.state) {
+      LoadState.error => PageStatus(
+        vinyl: const Vinyl(label: CnsColors.redBorder),
+        title: 'Non riesco a leggere le tue liste',
+        detail: 'Controlla la connessione. I tuoi artisti sono al sicuro nell’account.',
+        actions: [CnsButton('Riprova', glyph: CnsGlyph.retry, onPressed: store.retry)],
+      ),
+      LoadState.loading || LoadState.idle => const PageStatus(
+        vinyl: Vinyl(arm: true, spinning: true),
+        title: 'Carico le tue liste',
+        detail: 'Un momento.',
+      ),
+      LoadState.ok when empty => PageStatus(
+        vinyl: Vinyl(arm: catchUp),
+        title: catchUp ? 'Nessuna discografia da recuperare' : 'Nessun artista da controllare',
+        detail: catchUp
+            ? 'Scegli un artista e parti dal primo disco: tengo io il segno.'
+            : 'Aggiungi quelli con cui sei in pari: ti avviso a ogni uscita nuova.',
+        actions: [
+          CnsButton('Aggiungi un artista', glyph: CnsGlyph.add, onPressed: add),
+          if (!catchUp)
+            CnsButton(
+              'Importa da Deezer',
+              glyph: CnsGlyph.download,
+              tone: ButtonTone.secondary,
+              onPressed: importArtists,
+            ),
+        ],
+      ),
+      LoadState.ok => null,
+    };
+    return TabBody(
+      index: catchUp ? 1 : 0,
+      banner: const UpdateBanner(),
+      actions: empty
+          ? const []
+          : [
+              HeaderAction(CnsGlyph.download, 'Importa artisti', importArtists),
+              HeaderAction(CnsGlyph.add, 'Aggiungi artista', add, primary: true),
+            ],
+      status: status,
       children: [
-        Text(Lists.labels[lista]!, style: const TextStyle(fontSize: 24, fontWeight: FontWeight.w700)),
-        const SizedBox(height: 2),
-        Text(subtitle, style: const TextStyle(fontSize: 14, color: CnsColors.textMuted)),
-        const SizedBox(height: 12),
-        Wrap(
-          spacing: 8,
-          runSpacing: 8,
-          children: [
-            FilledButton.icon(
-              onPressed: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => SearchPage(lista: lista))),
-              icon: const Icon(Icons.add),
-              label: const Text('Aggiungi artista'),
-            ),
-            OutlinedButton.icon(
-              onPressed: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => ImportPage(lista: lista))),
-              icon: const Icon(Icons.playlist_add),
-              label: const Text('Importa'),
-            ),
-            if (lista == Lists.recuperando && list.isNotEmpty)
-              FilledButton.tonalIcon(
+        if (status == null) ...[
+          if (catchUp)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 12),
+              child: FilledButton.tonalIcon(
                 onPressed: () => showRandomPick(context),
                 icon: const Icon(Icons.shuffle),
                 label: const Text('Cosa ascolto adesso?'),
               ),
-          ],
-        ),
-        const SizedBox(height: 12),
-        if (store.state == LoadState.error)
-          Text(store.error ?? 'Non riesco a leggere le tue liste.', style: const TextStyle(color: CnsColors.red))
-        else if (store.state == LoadState.loading && store.all.isEmpty)
-          const Padding(
-            padding: EdgeInsets.symmetric(vertical: 24),
-            child: Center(child: CircularProgressIndicator()),
-          )
-        else if (list.isEmpty)
-          _EmptyList(icon: lista == Lists.controllare ? Icons.headphones : Icons.album, text: emptyText, note: emptyNote)
-        else
+            ),
           for (final a in list) ArtistTile(artist: a),
+        ],
         if (archived.isNotEmpty)
           Theme(
             data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
             child: ExpansionTile(
               tilePadding: EdgeInsets.zero,
-              title: Text('Archivio (${archived.length})', style: const TextStyle(fontWeight: FontWeight.w600)),
+              title: Text('Archivio (${archived.length})', style: CnsText.button),
               children: [for (final a in archived) ArtistTile(artist: a)],
             ),
           ),
       ],
-    );
-  }
-}
-
-class _EmptyList extends StatelessWidget {
-  const _EmptyList({required this.icon, required this.text, required this.note});
-
-  final IconData icon;
-  final String text;
-  final String note;
-
-  @override
-  Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 32, horizontal: 8),
-      child: Column(
-        children: [
-          Icon(icon, size: 48, color: CnsColors.accent),
-          const SizedBox(height: 12),
-          Text(text, textAlign: TextAlign.center, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600)),
-          const SizedBox(height: 6),
-          Text(note, textAlign: TextAlign.center, style: const TextStyle(fontSize: 13, color: CnsColors.textMuted)),
-        ],
-      ),
     );
   }
 }
@@ -203,8 +188,12 @@ class ArtistTile extends StatelessWidget {
             : Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(detail,
-                      maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: CnsColors.textMuted)),
+                  Text(
+                    detail,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(color: CnsColors.textMuted),
+                  ),
                   if (progress != null)
                     Padding(
                       padding: const EdgeInsets.only(top: 4),

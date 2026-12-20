@@ -20,6 +20,8 @@ class FakeArtistsBackend implements ArtistsBackend {
   @override
   bool synced = true;
   int writes = 0;
+  bool offline = false;
+  Completer<void>? loading;
 
   List<SavedArtist> _list(String uid) => [for (final e in (docs[uid] ?? {}).entries) SavedArtist.fromMap(e.key, e.value)];
 
@@ -33,6 +35,8 @@ class FakeArtistsBackend implements ArtistsBackend {
 
   @override
   Stream<List<SavedArtist>> watch(String uid) async* {
+    if (loading != null) await loading!.future;
+    if (offline) throw Exception('offline');
     yield _list(uid);
     yield* _changes.stream.where((u) => u == uid).map(_list);
   }
@@ -144,6 +148,7 @@ class FakeDeezer implements DeezerApi {
 
 /// Novità and In arrivo in memory, with live updates.
 class FakeNewsBackend implements NewsBackend {
+  bool offline = false;
   @override
   bool synced = true;
   final novita = <String, List<NewsItem>>{};
@@ -154,6 +159,7 @@ class FakeNewsBackend implements NewsBackend {
 
   @override
   Stream<List<NewsItem>> watchNovita(String uid) async* {
+    if (offline) throw Exception('offline');
     yield [...?novita[uid]];
     yield* _changes.stream.where((u) => u == uid).map((_) => [...?novita[uid]]);
   }
@@ -236,8 +242,10 @@ class FakePush implements PushBackend {
   @override
   Stream<String> tokenRefresh() => refresh.stream;
 
+  final messages = StreamController<String>.broadcast();
+
   @override
-  Stream<String> foreground() => const Stream.empty();
+  Stream<String> foreground() => messages.stream;
 
   @override
   Future<Uri?> initialLink() async => null;

@@ -1,5 +1,7 @@
 import 'package:cns/data/artists.dart';
 import 'package:cns/data/segnalibro.dart';
+import 'package:cns/widgets/controls.dart';
+import 'package:cns/widgets/navigation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -26,7 +28,7 @@ void main() {
     await tester.tap(find.text('Accedi con Google'));
     await tester.pumpAndSettle();
     if (lista != Lists.controllare) {
-      await tester.tap(find.descendant(of: find.byType(NavigationBar), matching: find.text('Recuperando')));
+      await tester.tap(find.descendant(of: find.byType(CnsMenu), matching: find.text('Recuperando')));
       await tester.pumpAndSettle();
     }
     if (lista == Lists.archivio) {
@@ -163,14 +165,14 @@ void main() {
   testWidgets('Controllare: gli avvisi per tipo, almeno uno', (tester) async {
     final app = await openArtist(tester, Lists.controllare);
     expect(find.text('Avvisi'), findsOneWidget);
-    await tester.tap(find.widgetWithText(FilterChip, 'Raccolte'));
+    await tester.tap(find.widgetWithText(KindPill, 'Raccolta'));
     await tester.pumpAndSettle();
     expect(app.artistsBackend.saved('capo', '80')!.tipiAvviso, ['album', 'ep', 'single', 'featuring']);
-    for (final k in ['Album', 'EP', 'Singoli']) {
-      await tester.tap(find.widgetWithText(FilterChip, k));
+    for (final k in ['Album', 'EP', 'Singolo']) {
+      await tester.tap(find.widgetWithText(KindPill, k));
       await tester.pumpAndSettle();
     }
-    await tester.tap(find.widgetWithText(FilterChip, 'Featuring')); // l'ultimo: non si toglie
+    await tester.tap(find.widgetWithText(KindPill, 'Featuring')); // l'ultimo: non si toglie
     await tester.pumpAndSettle();
     expect(app.artistsBackend.saved('capo', '80')!.tipiAvviso, ['featuring']);
     expect(find.textContaining('Lascia almeno un tipo'), findsOneWidget);

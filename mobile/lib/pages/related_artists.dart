@@ -3,7 +3,8 @@ import 'package:flutter/material.dart';
 import '../data/artists.dart';
 import '../data/deezer.dart';
 import '../theme.dart';
-import 'account_pages.dart' show attempt, say;
+import '../widgets/feedback.dart' show say;
+import 'account_pages.dart' show attempt;
 import 'list_pages.dart' show ArtistPhoto, ArtistsScope;
 import 'widgets.dart';
 

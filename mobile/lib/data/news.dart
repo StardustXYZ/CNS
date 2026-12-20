@@ -145,26 +145,29 @@ class NewsStore extends ChangeNotifier {
   LoadState state = LoadState.idle;
   List<NewsItem> novita = const [];
   List<NewsItem> anteprime = const [];
-  String? error;
 
-  void _follow() {
+  void retry() {
+    if (state == LoadState.error) _follow(retry: true);
+  }
+
+  void _follow({bool retry = false}) {
     final user = _account.user;
     final uid = user != null && _account.admission == Admission.admitted ? user.uid : null;
-    if (uid == _uid) return;
+    if (uid == _uid && !retry) return;
     _novitaSub?.cancel();
     _anteprimeSub?.cancel();
     _uid = uid;
-    novita = const [];
-    anteprime = const [];
+    if (!retry) {
+      novita = const [];
+      anteprime = const [];
+    }
     _anteprimeLoaded = false;
-    error = null;
     if (uid == null || _backend == null) {
       state = LoadState.idle;
     } else {
       state = LoadState.loading;
-      void failed(Object err) {
+      void failed(Object _) {
         state = LoadState.error;
-        error = 'Non riesco a leggere le Novità: $err';
         _changed();
       }
 
