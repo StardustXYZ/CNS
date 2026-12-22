@@ -107,6 +107,42 @@ class DeezerRelease:
         )
 
 
+@dataclass(frozen=True)
+class DeezerTrack:
+    """One song, with the record it is on and all its artists (the search gives only the main one)."""
+
+    id: int
+    title: str
+    artist_ids: tuple[int, ...] = ()
+    artist_names: tuple[str, ...] = ()  # the main one first
+    album_id: int | None = None
+    album: str = ""
+    cover: str | None = None
+    release_date: date | None = None
+    link: str | None = None
+
+    @classmethod
+    def from_api(cls, hit: dict) -> DeezerTrack:
+        main = hit.get("artist") or {}
+        people = {a["id"]: a.get("name") or "" for a in [main, *(hit.get("contributors") or [])] if a.get("id")}
+        album = hit.get("album") or {}
+        try:
+            released = date.fromisoformat(hit.get("release_date") or album.get("release_date") or "")
+        except ValueError:
+            released = None
+        return cls(
+            id=int(hit["id"]),
+            title=hit.get("title") or "",
+            artist_ids=tuple(int(i) for i in people),
+            artist_names=tuple(people.values()),
+            album_id=album.get("id"),
+            album=album.get("title") or "",
+            cover=album.get("cover_xl") or album.get("cover_big") or album.get("cover"),
+            release_date=released,
+            link=hit.get("link"),
+        )
+
+
 def chronological(releases: list[DeezerRelease]) -> list[DeezerRelease]:
     """Oldest first; releases without a date go last."""
     return sorted(releases, key=lambda r: (r.release_date is None, r.release_date or date.min, r.title.lower()))
@@ -149,6 +185,7 @@ class DeezerClient:
         min_interval: float = MIN_INTERVAL,
         retry_wait: float = 5.0,
         retries: int = 3,
+        retry_network: bool = False,  # also when the connection drops: for the searches of many minutes
     ) -> None:
         self._client = httpx.AsyncClient(
             base_url=DEEZER_API_URL,
@@ -159,6 +196,7 @@ class DeezerClient:
         self.min_interval = min_interval
         self.retry_wait = retry_wait
         self.retries = retries
+        self.retry_network = retry_network
         self.calls = 0  # HTTP calls made, for the feasibility report
         self._last_call = 0.0
 
@@ -185,6 +223,9 @@ class DeezerClient:
             try:
                 resp = await self._client.get(url, params=params)
             except httpx.HTTPError as err:
+                if self.retry_network and attempt < self.retries:
+                    await asyncio.sleep(self.retry_wait * (attempt + 1))
+                    continue
                 raise DeezerError(f"Deezer non risponde ({type(err).__name__})") from err
             self.calls += 1
             too_many = resp.status_code == 429
@@ -237,3 +278,27 @@ class DeezerClient:
                 releases[release.id] = release
             url, params = data.get("next"), None  # "next" already holds limit and index
         return chronological(list(releases.values()))
+
+    async def release_tracks(self, release_id: int) -> list[DeezerTrack]:
+        """The songs of a release (without the record and the guests: Deezer leaves them out here)."""
+        tracks: list[DeezerTrack] = []
+        url: str | None = f"/album/{release_id}/tracks"
+        params: dict | None = {"limit": PAGE_SIZE}
+        for _ in range(MAX_PAGES):
+            if url is None:
+                break
+            data = await self._get(url, params)
+            tracks += [DeezerTrack.from_api(hit) for hit in data.get("data", [])]
+            url, params = data.get("next"), None
+        return tracks
+
+    async def get_track(self, track_id: int) -> DeezerTrack:
+        return DeezerTrack.from_api(await self._get(f"/track/{track_id}"))
+
+    async def track_by_isrc(self, isrc: str) -> DeezerTrack:
+        """The song with this recording code; DeezerNotFound when Deezer does not have it."""
+        return DeezerTrack.from_api(await self._get(f"/track/isrc:{isrc}"))
+
+    async def search_tracks(self, query: str, limit: int = 25) -> list[DeezerTrack]:
+        data = await self._get("/search", {"q": query, "limit": limit})
+        return [DeezerTrack.from_api(hit) for hit in data.get("data", [])]

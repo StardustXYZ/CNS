@@ -177,3 +177,49 @@ async def test_client_errors_are_not_retried():
         with pytest.raises(DeezerError, match="HTTP 404"):
             await deezer.search_artists("X")
     assert deezer.calls == 1
+
+
+# ---- Songs ----
+
+async def test_track_with_all_its_artists():
+    body = {"id": 7, "title": "Broken", "artist": {"id": 1, "name": "Seether"}, "release_date": "2004-06-01",
+            "contributors": [{"id": 1, "name": "Seether"}, {"id": 2, "name": "Amy Lee"}],
+            "album": {"id": 9, "title": "Disclaimer II"}}
+    async with client({"/track/7": body, "/track/isrc:X1": body}) as deezer:
+        track = await deezer.get_track(7)
+        assert track == await deezer.track_by_isrc("X1")
+    assert track.artist_ids == (1, 2) and track.artist_names == ("Seether", "Amy Lee")
+    assert (track.album, track.release_date) == ("Disclaimer II", date(2004, 6, 1))
+
+
+async def test_unknown_isrc():
+    async with client({"/track/isrc:X1": {"error": {"code": 800, "message": "no data"}}}) as deezer:
+        with pytest.raises(DeezerNotFound):
+            await deezer.track_by_isrc("X1")
+
+
+async def test_release_tracks_and_search():
+    song = {"id": 7, "title": "Broken", "artist": {"id": 1, "name": "Seether"}}
+    async with client({"/album/9/tracks": {"data": [song]}, "/search": {"data": [song]}}) as deezer:
+        assert [t.title for t in await deezer.release_tracks(9)] == ["Broken"]
+        assert (await deezer.search_tracks("Broken Seether"))[0].artist_ids == (1,)
+
+
+@pytest.mark.parametrize("retry, calls", [(True, 2), (False, 1)])
+async def test_dropped_connection_is_tried_again_only_when_asked(retry, calls):
+    seen = []
+
+    def handler(request):
+        seen.append(request)
+        if len(seen) == 1:
+            raise httpx.ReadError("caduta")
+        return httpx.Response(200, json={"id": 7, "title": "Broken"})
+
+    async with DeezerClient(transport=httpx.MockTransport(handler), min_interval=0, retry_wait=0,
+                            retry_network=retry) as deezer:
+        if retry:
+            assert (await deezer.get_track(7)).title == "Broken"
+        else:
+            with pytest.raises(DeezerError):
+                await deezer.get_track(7)
+    assert len(seen) == calls
