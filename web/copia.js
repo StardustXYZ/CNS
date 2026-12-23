@@ -9,8 +9,8 @@ import { safeUrl } from "./deezer.js";
 export const FORMAT = "cns-copia";
 export const VERSION = 1;
 const LISTS = ["controllare", "recuperando", "archivio"];
-// "canzoni": the songs ticked one by one in the Android app (free order of Recuperando)
-const ARTIST_FIELDS = ["nome", "foto", "link", "fan", "lista", "nota", "fatte", "canzoni", "tipi_recupero", "tipi_avviso", "auto_sposta", "fine_tenuta"];
+// "compare": what was decided about the songs of "Compare in"; "canzoni": the songs ticked one by one in the Android app (free order of Recuperando)
+const ARTIST_FIELDS = ["nome", "foto", "link", "fan", "lista", "nota", "fatte", "canzoni", "compare", "tipi_recupero", "tipi_avviso", "auto_sposta", "fine_tenuta"];
 
 /** Firestore's dates (Timestamp) as ISO text, everything else as it is. */
 function plain(value) {

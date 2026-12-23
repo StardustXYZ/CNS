@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 
 import 'account.dart';
+import 'compare_in.dart';
 import 'deezer.dart';
 import 'discografia.dart' show kinds;
 import 'segnalibro.dart';
@@ -56,6 +57,9 @@ class SavedArtist {
   /// The songs ticked one by one (free order).
   Canzoni get canzoni => canzoniFromJson(data['canzoni']);
 
+  /// What was decided about the songs of "Compare in".
+  Choices get compare => choicesFromJson(data['compare']);
+
   /// The kinds this artist's catch-up includes (compilations are out by default).
   List<String> get tipiRecupero => _kinds(data['tipi_recupero']) ?? defaultKinds;
 
@@ -88,6 +92,9 @@ abstract class ArtistsBackend {
   Future<void> update(String uid, String id, Map<String, dynamic> fields,
       {Map<List<String>, Object?> changes = const {}});
   Future<void> remove(String uid, String id);
+
+  /// The songs of an artist on other people's records (written by GitHub), null if not searched yet.
+  Future<Map<String, dynamic>?> compareIn(String id);
 }
 
 enum LoadState { idle, loading, ok, error }
@@ -181,6 +188,19 @@ class ArtistStore extends ChangeNotifier {
     return fresh.length;
   }
 
+  final _compareIn = <String, (DateTime, Map<String, dynamic>?)>{};
+
+  /// GitHub's document of "Compare in", asked again after half an hour (it changes once a night).
+  Future<Map<String, dynamic>?> compareIn(String id) async {
+    final backend = _backend;
+    if (backend == null) throw const AccountError('Fai prima l’accesso.');
+    final saved = _compareIn[id];
+    if (saved != null && DateTime.now().difference(saved.$1).inMinutes < 30) return saved.$2;
+    final document = await backend.compareIn(id);
+    _compareIn[id] = (DateTime.now(), document);
+    return document;
+  }
+
   Future<void> move(String id, String lista) => _run((b, uid) => b.move(uid, id, lista));
   Future<void> update(String id, Map<String, dynamic> fields) => _run((b, uid) => b.update(uid, id, fields));
   Future<void> updateProgress(SavedArtist before, Map<String, dynamic> fields) async {
@@ -228,6 +248,15 @@ class ArtistStore extends ChangeNotifier {
           if (songs[k]?[song] != null || (ticks is Map && ticks.containsKey(song))) {
             changes[['canzoni', k, song]] = songs[k]?[song];
           }
+        }
+      }
+    }
+    final compare = other.remove('compare') as Choices?;
+    if (compare != null) {
+      final old = before.compare;
+      for (final k in {...old.keys, ...compare.keys}) {
+        if (old[k]?.state != compare[k]?.state || old[k]?.time != compare[k]?.time) {
+          changes[['compare', k]] = compare[k]?.toJson();
         }
       }
     }

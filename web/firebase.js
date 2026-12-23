@@ -62,6 +62,13 @@ export function watchDocument(path, onData, onError) {
     return storeMod.onSnapshot(storeMod.doc(db, path), (snap) => onData(snap.exists() ? snap.data() : null), onError);
 }
 
+/** The songs of an artist on other people's records (written by GitHub), or null if not searched yet. */
+export async function readCompareIn(id) {
+    const { db, storeMod } = sdk;
+    const snap = await storeMod.getDoc(storeMod.doc(db, `compare/${id}`));
+    return snap.exists() ? snap.data() : null;
+}
+
 // ------------------------------------------------------------------ backup
 
 /** Write back the artists of a backup, all together (each one replaces the saved artist with the same code). */

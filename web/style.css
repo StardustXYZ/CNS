@@ -218,6 +218,11 @@ details[open] > summary .icon { transform: rotate(90deg); }
 .release.skipped .title { color: var(--faint); text-decoration: line-through; }
 .release .state { color: var(--accent); display: flex; }
 .release.skipped .state { color: var(--faint); }
+.compare { margin-top: 10px; }
+.compare .card { margin: 10px 0; }
+.compare .card .title { font-size: 15.5px; font-weight: 600; line-height: 1.3; overflow-wrap: anywhere; }
+.btn.dots.tick { color: var(--faint); }
+.btn.dots.tick[aria-pressed="true"] { color: var(--accent); }
 .meta { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; margin-top: 3px; font-size: 12.5px; color: var(--muted); }
 .versions { flex: 1 1 100%; margin-left: 62px; }
 .versions > summary { min-height: 36px; font-size: 13px; color: var(--accent); }

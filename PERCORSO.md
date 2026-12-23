@@ -387,9 +387,13 @@ La ricerca completa parte quando si aggiunge un artista; poi un aggiornamento og
   - scelte della persona nel suo artista, campo `compare`: `{chiave: {s, t}}` con `s` = "c" (è suo), "n" (non è suo), "a" (ascoltata). Una nuova ricerca non le tocca e si possono sempre cambiare o togliere;
   - letture in più: circa 50 al giorno a persona con 50 artisti, oltre alle 400 del controllo;
   - le regole vanno pubblicate a mano prima dell'app nuova (`docs/regole-compare-in.md`).
-- [ ] 12.3 Sezione "Compare in" nella pagina dell'artista, app e sito: titolo, artista principale, disco, anno, spunta "Ascoltato".
-- [ ] 12.4 "Da confermare": "È suo" / "Non è suo", con la scelta ricordata e modificabile: anche dopo si deve poter tornare indietro (chiesto da Vinz il 23/12/2026). Il campo `compare` va aggiunto anche alla copia di sicurezza (`web/copia.js` e `copia.dart`), altrimenti un ripristino perde le scelte.
+- [x] 12.3 (23/12/2026, `web/compare.js` e `web/apparizioni.js`, nell'app `compare_in.dart`; le prime 8 canzoni in vista, le altre da aprire) Sezione "Compare in" nella pagina dell'artista, app e sito: titolo, artista principale, disco, anno, spunta "Ascoltato".
+- [x] 12.4 (23/12/2026: si conferma un disco intero, poi ogni canzone si può nascondere, rimettere o segnare da sola) "Da confermare": "È suo" / "Non è suo", con la scelta ricordata e modificabile: anche dopo si deve poter tornare indietro (chiesto da Vinz il 23/12/2026). Il campo `compare` va aggiunto anche alla copia di sicurezza (`web/copia.js` e `copia.dart`), altrimenti un ripristino perde le scelte.
 - [ ] 12.5 "Aggiungi canzone" a mano, con il link di Deezer.
+- [ ] 12.6 Versione personale con Spotify (idea di Vinz, 23/12/2026), da progettare. Condizioni lette quel giorno su developer.spotify.com:
+  - livello "Personal": Premium per il proprietario, al massimo altre 5 persone, uso non commerciale. Quindi mai nella versione per gli store;
+  - la ricerca e i dischi di un artista (compreso `appears_on`) ci sono ancora, 10 risultati per volta; la quota è una sola per tutto l'account sviluppatore, quindi in comune con gli script delle playlist, e i numeri non sono pubblici;
+  - Spotify vieta di farsi un archivio dei suoi dati e chiede il link a Spotify accanto a titoli e copertine: niente dati di Spotify in `compare/`, che è uguale per tutti. Vanno chiesti al momento e mostrati a parte.
 - [ ] 12.6 Da decidere: avvisare anche quando esce una canzone nuova in un disco di altri?
 
 ---

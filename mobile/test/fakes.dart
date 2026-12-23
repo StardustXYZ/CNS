@@ -50,6 +50,15 @@ class FakeArtistsBackend implements ArtistsBackend {
     _changes.add(uid);
   }
 
+  final compare = <String, Map<String, dynamic>>{}; // artist id -> GitHub's document
+  bool compareDown = false;
+
+  @override
+  Future<Map<String, dynamic>?> compareIn(String id) async {
+    if (compareDown) throw Exception('offline');
+    return compare[id];
+  }
+
   @override
   Future<void> move(String uid, String id, String lista) => update(uid, id, {'lista': lista});
 

@@ -11,6 +11,7 @@ import '../widgets/feedback.dart';
 import '../widgets/icons.dart';
 import '../widgets/navigation.dart';
 import 'bookmark.dart';
+import 'compare_in.dart';
 import 'discography.dart';
 import 'account_pages.dart' show attempt;
 import 'list_pages.dart';
@@ -166,6 +167,7 @@ class _ArtistPageState extends State<ArtistPage> {
                 sliver: SliverList.list(
                   children: [
                     if (failed) ...[if (a.lista != Lists.archivio) _preferences(a), _lists(a)],
+                    CompareIn(key: ValueKey('compare-${a.id}'), artist: a, now: widget.now),
                     RelatedArtists(artistId: a.id),
                     const SizedBox(height: 18),
                     const Text('NOTA', style: CnsText.eyebrow),

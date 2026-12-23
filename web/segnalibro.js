@@ -99,7 +99,7 @@ export function artistChanges({ FieldPath, deleteField }, fields, before) {
             if (path[0] === "canzoni" && path.length === 1) {
                 diff([...path, key], old[key] || {}, value || {});
             } else if (old[key] !== value) {
-                if (path[0] === "fatte" && sameMark(old[key], value)) continue;
+                if (path[0] !== "canzoni" && sameMark(old[key], value)) continue;
                 args.push(new FieldPath(...path, key), Object.hasOwn(next, key) ? value : deleteField());
             }
         }
@@ -117,7 +117,7 @@ export function artistChanges({ FieldPath, deleteField }, fields, before) {
                 if (!Object.hasOwn(raw, k) && !Object.hasOwn(next, k)) delete old[k];
             }
             diff([name], old, next);
-        } else if (name === "canzoni") diff([name], before[name] || {}, value);
+        } else if (name === "canzoni" || name === "compare") diff([name], before[name] || {}, value);
         else args.push(new FieldPath(name), value);
     }
     return args;

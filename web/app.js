@@ -14,6 +14,7 @@ import { clearNovita } from "./novita.js";
 import { scheduleSearch } from "./cerca.js";
 import { alertAction, artistAction, saveNote } from "./artista.js";
 import { discographyAction, releaseMenu } from "./uscite.js";
+import { compareAction } from "./apparizioni.js";
 import { bookmarkAction } from "./recupero.js";
 import { downloadBackup, ntfyAction, restoreBackup } from "./impostazioni.js";
 
@@ -42,6 +43,7 @@ document.addEventListener("click", (e) => {
     if (["add", "move", "remove"].includes(action)) artistAction(button);
     if (["disco-kind", "disco-order", "disco-reload"].includes(action)) discographyAction(button);
     if (action.startsWith("bm-") && action !== "bm-auto") bookmarkAction(button);
+    if (action.startsWith("compare-")) compareAction(button);
     if (action === "alert-kind") alertAction(button);
     if (action === "ntfy-save" || action === "ntfy-test") ntfyAction(action);
     if (action === "backup-download") downloadBackup();

@@ -12,7 +12,7 @@ const backupVersion = 1;
 const _lists = ['controllare', 'recuperando', 'archivio'];
 // The fields of an artist that a restore writes back (the same list as the web app)
 const _artistFields = [
-  'nome', 'foto', 'link', 'fan', 'lista', 'nota', 'fatte', 'canzoni', //
+  'nome', 'foto', 'link', 'fan', 'lista', 'nota', 'fatte', 'canzoni', 'compare', //
   'tipi_recupero', 'tipi_avviso', 'auto_sposta', 'fine_tenuta',
 ];
 final _topic = RegExp(r'^[A-Za-z0-9_-]{0,64}$');

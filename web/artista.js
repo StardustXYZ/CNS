@@ -7,6 +7,7 @@ import { notices, savedArtist, twoColumns } from "./comuni.js";
 import { render } from "./naviga.js";
 import { comingSection } from "./novita.js";
 import { discographySection } from "./uscite.js";
+import { compareSection } from "./apparizioni.js";
 import { bookmarkSection, kindPills } from "./recupero.js";
 
 export function pageArtist(id) {
@@ -28,7 +29,7 @@ export function pageArtist(id) {
     const last = (cls, idNota) => `<div class="stack ${cls}"><div class="section"><h2 class="eyebrow">Nota</h2>
         <textarea id="${idNota}" data-nota data-id="${esc(a.id)}" maxlength="500" rows="2" aria-label="Nota" placeholder="Ad esempio: aspetto il nuovo album">${esc(a.nota || "")}</textarea></div>
         <button class="btn outline" data-action="remove" data-id="${esc(a.id)}">${icon("remove")}Togli dalle liste</button></div>`;
-    return twoColumns(side + last("only-pc", "nota-pc"), discographySection(a) + last("only-phone", "nota"), "wide-side");
+    return twoColumns(side + last("only-pc", "nota-pc"), discographySection(a) + compareSection(a) + last("only-phone", "nota"), "wide-side");
 }
 
 /** The kinds of release this person is told about for this artist (all, unless changed). */

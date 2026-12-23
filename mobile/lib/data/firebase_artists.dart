@@ -65,4 +65,7 @@ class FirebaseArtistsBackend implements ArtistsBackend {
 
   @override
   Future<void> remove(String uid, String id) => _artists(uid).doc(id).delete();
+
+  @override
+  Future<Map<String, dynamic>?> compareIn(String id) async => (await _db.doc('compare/$id').get()).data();
 }
