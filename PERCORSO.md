@@ -285,11 +285,107 @@ Come CNV: un'app Android vera accanto all'app web, che legge e scrive **gli stes
 
 **A parte, non legato all'app**: il controllo ogni 3 ore parte meno spesso del previsto. Si può aggiungere un secondo orario programmato sfasato (come i "due giri" di CNV), così se GitHub ne salta uno l'altro c'è.
 
-### Fase 9 – Lettore MP3 (progetto a parte, più avanti)
+### Fase 9 – Lettore MP3 (app a parte, più avanti)
+Un'app separata da CNS (decisione del 18/11/2026: tutto in una sola app sarebbe disordinato), con lo
+stesso progetto Firebase di CNS: stesso accesso e stessa lista delle persone ammesse. Obiettivo:
+staccarsi da Spotify ascoltando i propri MP3.
 - [ ] Importazione dei file scelti dal telefono, salvati nello spazio dell'app.
 - [ ] Libreria per artista e album dai tag, con i featuring divisi ("feat.", "&", ",").
 - [ ] Playlist e riproduzione in background con i comandi nella schermata di blocco.
 - [ ] Per ogni artista, le canzoni della discografia Deezer non ancora scaricate.
+- [ ] Più avanti, facoltativo: "che canzone mia è questa?", il riconoscimento dal microfono **solo dei
+  propri MP3**, con un programma libero (Olaf), senza internet e senza abbonamenti. Non sostituisce
+  Shazam per la musica nuova (vedi Fase 10).
+
+### Fase 10 – Riconoscimento delle canzoni, uno "Shazam personale" (app a parte, più avanti)
+Un'altra app separata, sempre con lo stesso progetto Firebase di CNS. Obiettivo: staccarsi da Shazam.
+Per riconoscere **qualsiasi** canzone serve un archivio enorme di impronte: nessuno lo regala, quindi
+si usa un servizio, a pagamento dopo la prova.
+
+**Servizio: da scegliere** (ti informi prima tu; confronto del 18/11/2026, prezzi da ricontrollare):
+
+| Servizio | Gratis | Dopo | Note |
+|---|---|---|---|
+| AudD | prime 300 richieste, in 14 giorni | 2–5 $ ogni 1000 richieste | Il più semplice: 5–10 secondi di audio → titolo e artista |
+| ACRCloud | prova di 14 giorni | a consumo (prezzi dopo l'iscrizione) | Usato dalle aziende, più complicato |
+| ShazamKit (Apple) | il riconoscimento non si paga a richiesta | account sviluppatore Apple, 99 $ all'anno | L'archivio di Shazam, anche su Android; il "gettone" scade e va rinnovato (lo può fare GitHub) |
+
+Le "API Shazam gratis" non ufficiali sono scartate: violano le condizioni d'uso e possono smettere
+di funzionare da un giorno all'altro.
+
+- [ ] 10.0 Scelta del servizio e prova di fattibilità: riconosce bene dal microfono del telefono, anche con rumore?
+- [ ] 10.1 L'app: ascolta qualche secondo, mostra titolo, artista e copertina, con Spotify, Deezer e Apple Music.
+- [ ] 10.2 Cronologia delle canzoni riconosciute, nell'account.
+- [ ] 10.3 "+ Aggiungi l'artista a CNS": scrive direttamente nelle liste di CNS (Controllare o Recuperando).
+- La chiave del servizio **non va nell'APK** (si estrarrebbe): sta in un documento di Firebase leggibile
+  solo dalle persone ammesse, oppure, con ShazamKit, il gettone lo rinnova GitHub.
+
+### Fase 11 – App web in Flutter al posto di quella in JavaScript (da decidere, studio rimandato)
+Idea del 16/11/2026: con Flutter anche per il web ci sarebbe **un programma solo**, e sul web arriverebbero
+le funzioni che oggi ha solo l'app Android (canzoni, ordine libero, importazione, artisti simili,
+scelta a caso). Prima va capito se conviene: c'è uno studio di fattibilità da fare.
+
+**Controlli già fatti (16/11/2026):** Firebase, account con email, copia di sicurezza, link e avviso
+di versione funzionano anche sul web; Flutter per il web è già installato sul PC.
+
+**Cosa andrebbe adattato:**
+- **Deezer dal browser**: Deezer non permette ai siti di leggerlo direttamente (manca l'intestazione
+  CORS, verificato il 16/11/2026), per questo il web di oggi usa JSONP. In Flutter web va rifatto lo
+  stesso trucco per ricerca, discografia, canzoni, simili e profili. I link brevi `link.deezer.com`
+  dal browser non si aprono: sul web serve il link lungo.
+- **Google** sul web con la finestra a comparsa (come oggi).
+- **Notifiche**: FCM sul web va con Chrome e Android; su iPhone solo con il sito aggiunto alla Home
+  (iOS 16.4+). Sul web resterebbe ntfy.
+- **Widget e cartelle del telefono** non esistono sul web: niente widget, copie delle discografie nel browser.
+- **Layout per il PC**: l'app Flutter è fatta per il telefono, va resa larga (griglie, due colonne) come il web di oggi.
+- **Peso**: qualche MB e prima apertura più lenta del web di oggi, che è leggerissimo.
+- **Pubblicazione**: GitHub Pages dovrebbe costruire la versione Flutter (workflow nuovo).
+
+**Programma, se si decide di farla** (senza mai lasciare il web spento):
+- [ ] 11.0 Studio di fattibilità: versione Flutter in un indirizzo a parte (`…/CNS/prova/`) con accesso,
+  liste e Deezer via JSONP; quella di oggi resta dov'è.
+- [ ] 11.1 Adattamenti: ntfy sul web, salvataggi nel browser, niente widget, layout largo per il PC.
+- [ ] 11.2 Il cambio: quando fa tutto quello che fa la vecchia, va all'indirizzo principale e `web/`
+  si toglie; i file di prova condivisi con Python restano.
+
+### Fase 12 – "Compare in": le canzoni in dischi di altri (programma del 20/12/2026)
+CNS legge da Deezer solo la discografia dell'artista. Le canzoni in raccolte, colonne sonore o album di
+altri non ci sono: per Amy Lee mancano, tra le altre, "Sally's Song", "Broken" (Seether) e "Break In" (Halestorm).
+
+**Prova del 20/12/2026** (script a parte, codice di CNS non toccato):
+- con i soli brani più ascoltati di Deezer se ne recuperano poche: Amy Lee 1, Noemi 5, Sia 6, Muse 0;
+- con i titoli presi da MusicBrainz e cercati su Deezer, per Amy Lee sono 12 con l'ID giusto e 3 sotto un'omonima;
+- "Bring Me to Life" di Katherine Jenkins non si trova in automatico: Amy Lee ne è solo l'autrice;
+- NARDI su MusicBrainz non è collegato a Deezer, e cercandolo per nome esce Mauro Nardi;
+- confronto con i 72 brani di Amy Lee su Spotify: 59 trovati, 13 no. Di questi, 11 su Deezer ci sono con l'ID giusto
+  (9 della colonna sonora "Blind", "777" di ZIS, "All About Anna" di Cellogram) ma non sono su MusicBrainz: serve anche la ricerca per nome su Deezer;
+- la ricerca per nome dà anche brani con l'ID giusto ma probabilmente di un'omonima (5, in dischi di Sonny Rolfe e Mohammed Salem);
+- servono alcuni minuti per artista, e MusicBrainz a volte risponde "occupato" (503): bisogna riprovare.
+
+**Regole:**
+- MusicBrainz si usa solo se ha il link alla pagina Deezer dell'artista, mai per nome; altrimenti solo Deezer.
+- Una canzone entra da sola se su Deezer ha l'ID dell'artista e lo stesso titolo di una su MusicBrainz (non uno che comincia uguale).
+- ID giusto ma assente da MusicBrainz: va in "Da confermare", raggruppata per disco (un solo "È suo" per tutta "Blind").
+- Nella ricerca per nome si guardano tutti gli artisti del brano, non solo il principale.
+- Stesso nome ma ID diverso: va in "Da confermare".
+- Massimo una richiesta al secondo a MusicBrainz, con un nome dell'app riconoscibile e senza email personali.
+
+**Come si cercano** (deciso il 20/12/2026; per Amy Lee da 39 canzoni a circa 70 su 72 di Spotify):
+1. Discografia di Deezer, come oggi.
+2. MusicBrainz → Deezer: i titoli di MusicBrainz cercati su Deezer, controllando l'ID. Se coincidono, la canzone entra da sola. **Si fa per primo.**
+3. Ricerca per nome su Deezer, guardando tutti gli artisti del brano: quello che trova solo questo giro va in "Da confermare", raggruppato per disco.
+4. Aggiunta a mano, per i pochi casi che nessuna fonte collega (es. "The Reckoning" live).
+5. Più avanti, facoltativo: Spotify come quarto giro, solo per uso personale (Premium sempre attivo, massimo 5 persone oltre al proprietario). Non nella versione per gli store.
+
+La ricerca completa parte quando si aggiunge un artista; poi un aggiornamento ogni una o due settimane, non ogni 3 ore.
+
+**Passi:**
+- [ ] 12.1 Ricerca su GitHub (giro 2 per primo, poi il 3), separata dal controllo ogni 3 ore. Con i test. In un branch a parte.
+- [ ] 12.2 Salvataggio su Firebase: dove metterlo, regole e numero di letture (il limite gratuito è già da tenere d'occhio).
+- [ ] 12.3 Sezione "Compare in" nella pagina dell'artista, app e sito: titolo, artista principale, disco, anno, spunta "Ascoltato".
+- [ ] 12.4 "Da confermare": "È suo" / "Non è suo", con la scelta ricordata.
+- [ ] 12.5 "Aggiungi canzone" a mano, con il link di Deezer.
+- [ ] 12.6 Da decidere: avvisare anche quando esce una canzone nuova in un disco di altri?
 
 ---
 
