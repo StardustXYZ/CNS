@@ -58,6 +58,14 @@ service cloud.firestore {
       allow write: if false;
     }
 
+    // "Compare in": the songs of an artist on other people's records, one document per Deezer
+    // artist, the same for everybody. Written by GitHub; an account can open one artist but not
+    // list them all. What a person decides about a song is in their own artist ("compare")
+    match /compare/{artistId} {
+      allow get: if isSignedIn();
+      allow list, write: if false;
+    }
+
     function validPhone(phone, t) {
       return phone.matches('^[A-Za-z0-9_-]{8,64}$')
         && t.keys().hasOnly(['token', 'aggiornato'])
@@ -78,7 +86,7 @@ service cloud.firestore {
     function validArtist(artistId, a) {
       return artistId.matches('^[0-9]{1,20}$')
         && a.keys().hasOnly(['nome', 'foto', 'link', 'fan', 'lista', 'nota', 'aggiunto', 'fatte', 'canzoni',
-                             'tipi_recupero', 'tipi_avviso', 'auto_sposta', 'fine_tenuta'])
+                             'tipi_recupero', 'tipi_avviso', 'auto_sposta', 'fine_tenuta', 'compare'])
         && a.nome is string && a.nome.size() > 0 && a.nome.size() <= 200
         && a.lista in ['controllare', 'recuperando', 'archivio']
         && (!('nota' in a) || (a.nota is string && a.nota.size() <= 500))
@@ -88,6 +96,7 @@ service cloud.firestore {
         && (!('aggiunto' in a) || a.aggiunto is timestamp)
         && (!('fatte' in a) || (a.fatte is map && a.fatte.size() <= 2000))      // release -> {s, t}
         && (!('canzoni' in a) || (a.canzoni is map && a.canzoni.size() <= 2000))  // release -> songs ticked
+        && (!('compare' in a) || (a.compare is map && a.compare.size() <= 2000))  // song -> {s, t}
         && (!('tipi_recupero' in a) || (a.tipi_recupero is list && a.tipi_recupero.size() <= 10))
         && (!('tipi_avviso' in a) || (a.tipi_avviso is list && a.tipi_avviso.size() <= 10))
         && (!('auto_sposta' in a) || a.auto_sposta is bool)
