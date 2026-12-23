@@ -1,0 +1,39 @@
+# "Compare in": cerca le canzoni degli artisti in dischi di altri (MusicBrainz e Deezer) e le
+# salva su Firebase. Una volta a notte, separato dal controllo delle uscite: servono minuti per
+# ogni artista. Un artista già cercato torna in coda dopo due settimane.
+# Il registro è pubblico: ci sono solo numeri.
+# Serve il segreto FIREBASE_SERVICE_ACCOUNT. A mano: Actions -> "Compare in" -> Run workflow.
+name: Compare in
+
+on:
+  schedule:
+    - cron: "41 1 * * *"   # ore UTC, lontano dai giri del controllo (minuto 17, ogni 3 ore)
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: compare-in   # mai due insieme: MusicBrainz accetta una richiesta al secondo
+  cancel-in-progress: false
+
+jobs:
+  cerca:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      TZ: Europe/Rome
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+
+      - name: Installa CNS
+        run: pip install -e . -c constraints.txt
+
+      - name: Cerca le canzoni in dischi di altri
+        env:
+          FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+        run: python -m app.giro_compare_in

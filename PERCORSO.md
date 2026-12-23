@@ -380,10 +380,15 @@ altri non ci sono: per Amy Lee mancano, tra le altre, "Sally's Song", "Broken" (
 La ricerca completa parte quando si aggiunge un artista; poi un aggiornamento ogni una o due settimane, non ogni 3 ore.
 
 **Passi:**
-- [ ] 12.1 Ricerca su GitHub (giro 2 per primo, poi il 3), separata dal controllo ogni 3 ore. Con i test. In un branch a parte.
-- [ ] 12.2 Salvataggio su Firebase: dove metterlo, regole e numero di letture (il limite gratuito è già da tenere d'occhio).
+- [x] 12.1 Ricerca su GitHub (giro 2 per primo, poi il 3), separata dal controllo ogni 3 ore. Con i test. In un branch a parte.
+- [x] 12.2 Salvataggio su Firebase (`app/giro_compare_in.py`, workflow "Compare in", una volta a notte):
+  - `compare/{ID Deezer}`: un documento per artista, uguale per tutti, scritto solo da GitHub. Ogni canzone ha `chiave`, `stato` ("certa" o "confermare"), titolo, artisti, disco, data, copertina e link. L'app legge un documento per ogni artista aperto;
+  - `config/compare_in`: quando ricercare ogni artista (14 giorni, 1 giorno dopo un errore). Prima i nuovi, poi i più vecchi;
+  - scelte della persona nel suo artista, campo `compare`: `{chiave: {s, t}}` con `s` = "c" (è suo), "n" (non è suo), "a" (ascoltata). Una nuova ricerca non le tocca e si possono sempre cambiare o togliere;
+  - letture in più: circa 50 al giorno a persona con 50 artisti, oltre alle 400 del controllo;
+  - le regole vanno pubblicate a mano prima dell'app nuova (`docs/regole-compare-in.md`).
 - [ ] 12.3 Sezione "Compare in" nella pagina dell'artista, app e sito: titolo, artista principale, disco, anno, spunta "Ascoltato".
-- [ ] 12.4 "Da confermare": "È suo" / "Non è suo", con la scelta ricordata.
+- [ ] 12.4 "Da confermare": "È suo" / "Non è suo", con la scelta ricordata e modificabile: anche dopo si deve poter tornare indietro (chiesto da Vinz il 23/12/2026). Il campo `compare` va aggiunto anche alla copia di sicurezza (`web/copia.js` e `copia.dart`), altrimenti un ripristino perde le scelte.
 - [ ] 12.5 "Aggiungi canzone" a mano, con il link di Deezer.
 - [ ] 12.6 Da decidere: avvisare anche quando esce una canzone nuova in un disco di altri?
 

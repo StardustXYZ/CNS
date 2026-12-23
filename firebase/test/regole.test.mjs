@@ -184,6 +184,33 @@ test("chi elimina l'account cancella tutta la sua cartella", async () => {
     }
 });
 
+// ---- "Compare in" (Fase 12) ----
+
+test("le canzoni di «Compare in» si aprono un artista alla volta e le scrive solo GitHub", async () => {
+    await seed("compare/15741", { canzoni: [] });
+    const db = as("vincenzo");
+    await assertSucceeds(getDoc(doc(db, "compare/15741")));
+    await assertSucceeds(getDoc(doc(db, "compare/999"))); // not searched yet
+    await assertFails(getDocs(collection(db, "compare"))); // the list would tell what others follow
+    await assertFails(setDoc(doc(db, "compare/1"), { canzoni: [] }));
+    await assertFails(updateDoc(doc(db, "compare/15741"), { canzoni: ["falsa"] }));
+    await assertFails(deleteDoc(doc(db, "compare/15741")));
+    await assertFails(getDoc(doc(anonymous(), "compare/15741")));
+    await assertFails(getDoc(doc(as("nuovo", "nuovo@example.com", false), "compare/15741")));
+    await seed("config/compare_in", { prossima: {} });
+    await assertFails(getDoc(doc(db, "config/compare_in")));
+});
+
+test("la scelta su una canzone di «Compare in» si salva, si cambia e si toglie", async () => {
+    const ref = doc(as("vincenzo"), "utenti/vincenzo/artisti/15741");
+    await setDoc(ref, { nome: "Amy Lee", lista: "recuperando" });
+    const song = new FieldPath("compare", "break in");
+    await assertSucceeds(updateDoc(ref, song, { s: "n", t: 1 }));
+    await assertSucceeds(updateDoc(ref, song, { s: "c", t: 2 }));
+    await assertSucceeds(updateDoc(ref, song, deleteField()));
+    await assertFails(updateDoc(doc(as("amico"), "utenti/vincenzo/artisti/15741"), song, { s: "n", t: 1 }));
+});
+
 // ---- What an artist document may hold: only the fields the apps write, of the right kind and size ----
 
 /** An artist as the two apps save it, with every field they know. */
@@ -217,6 +244,7 @@ test("i campi di un artista hanno il tipo e la misura giusti", async () => {
         { fan: "tanti" }, { aggiunto: "ieri" },
         { fatte: "tutte" }, { fatte: Object.fromEntries(Array.from({ length: 2001 }, (_, i) => [`k${i}`, { s: "a", t: i }])) },
         { canzoni: [] }, { canzoni: Object.fromEntries(Array.from({ length: 2001 }, (_, i) => [`k${i}`, {}])) },
+        { compare: [] }, { compare: Object.fromEntries(Array.from({ length: 2001 }, (_, i) => [`k${i}`, {}])) },
         { tipi_recupero: "album" }, { tipi_recupero: Array(11).fill("album") },
         { tipi_avviso: "album" }, { tipi_avviso: Array(11).fill("album") },
         { auto_sposta: "si" }, { fine_tenuta: 1 },
