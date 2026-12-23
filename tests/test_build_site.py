@@ -89,6 +89,17 @@ def test_service_worker_caches_every_file_it_lists(site):
             assert (site / name).is_file(), f"sw.js mette in cache {name}, che non esiste"
 
 
+def test_service_worker_caches_every_module(site):
+    """A module left out of the list would break the app without connection."""
+    sw = (site / "sw.js").read_text(encoding="utf-8")
+    shell = set(re.findall(r'"([^"]+)"', re.search(r"const SHELL = \[(.*?)\];", sw, re.S).group(1)))
+    for path in site.glob("*.js"):
+        if path.name != "sw.js":
+            assert path.name in shell, f"{path.name} non è nella cache di sw.js"
+            for name in re.findall(r'from "\./([^"]+)"', path.read_text(encoding="utf-8")):
+                assert (site / name).is_file(), f"{path.name} importa {name}, che non esiste"
+
+
 def test_manifest_points_to_existing_icons(site):
     manifest = json.loads((site / "manifest.webmanifest").read_text(encoding="utf-8"))
     assert manifest["short_name"] == "CNS"

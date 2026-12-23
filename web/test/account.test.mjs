@@ -4,7 +4,10 @@ import { test } from "node:test";
 import vm from "node:vm";
 
 test("il cambio account azzera bozza e prove ntfy, anche con una risposta in ritardo", async () => {
-    const source = readFileSync(new URL("../app.js", import.meta.url), "utf8");
+    // The three modules as one script, with the calls to Firebase replaced
+    const source = ["stato.js", "account.js", "impostazioni.js"].map((name) =>
+        readFileSync(new URL(`../${name}`, import.meta.url), "utf8")
+            .replace(/^import [^;]+;/gm, "").replace(/^export /gm, "")).join("\n");
     const box = { value: "prima", blur() { this.blurred = true; } };
     let finish;
     const saved = new Promise((resolve) => { finish = resolve; });
@@ -15,17 +18,17 @@ test("il cambio account azzera bozza e prove ntfy, anche con una risposta in rit
         saveSettings: () => saved,
     });
     const run = (code) => vm.runInContext(code, context);
-    run(source.slice(source.indexOf("const BUILD"), source.indexOf("function render()")));
-    run('function render() {} account.user = { uid: "a" }; followAccount(); ntfyDraft = "prima"');
+    run(source);
+    run('function render() {} account.user = { uid: "a" }; followAccount(); shared.ntfyDraft = "prima"');
     const pending = run('ntfyAction("ntfy-save")');
-    run('ntfyTest.state = "sending"; account.user = { uid: "b" }; followAccount()');
-    assert.equal(run("ntfyDraft"), null);
-    assert.equal(run("ntfyTest.state"), "");
+    run('shared.ntfyTest.state = "sending"; account.user = { uid: "b" }; followAccount()');
+    assert.equal(run("shared.ntfyDraft"), null);
+    assert.equal(run("shared.ntfyTest.state"), "");
     assert.equal(box.value, "");
     assert.ok(box.blurred);
-    run('ntfyDraft = "seconda"');
+    run('shared.ntfyDraft = "seconda"');
     finish();
     await pending;
-    assert.equal(run("ntfyDraft"), "seconda");
-    assert.equal(run("ntfyTest.message"), "");
+    assert.equal(run("shared.ntfyDraft"), "seconda");
+    assert.equal(run("shared.ntfyTest.message"), "");
 });

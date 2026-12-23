@@ -1,7 +1,9 @@
 // Service worker: CNS opens even without connection (from CNV's sw.js).
 // __BUILD__ is replaced at every build, so phones get the new app after an update.
 const CACHE = "cns-__BUILD__";
-const SHELL = ["./", "index.html", "app.js", "firebase.js", "deezer.js", "discografia.js", "segnalibro.js", "copia.js", "ui.js", "style.css", "manifest.webmanifest",
+const SHELL = ["./", "index.html", "app.js",
+    "stato.js", "comuni.js", "naviga.js", "account.js", "liste.js", "novita.js", "cerca.js", "artista.js", "uscite.js", "recupero.js", "impostazioni.js", "gesti.js",
+    "firebase.js", "deezer.js", "discografia.js", "segnalibro.js", "copia.js", "ui.js", "style.css", "manifest.webmanifest",
     "icons/icon-192.png", "icons/icon-512.png", "icons/icon-maskable-512.png",
     "fonts/bricolage-700.woff", "fonts/bricolage-800.woff", "fonts/inter-400.woff", "fonts/inter-500.woff", "fonts/inter-600.woff", "fonts/inter-700.woff"];
 // Photos and covers from Deezer get their own cache, kept across app updates
