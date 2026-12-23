@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from dataclasses import replace
 from datetime import date
 import json
 
@@ -21,8 +22,9 @@ def track(id_, title, *artists, day=None, album="Disco") -> DeezerTrack:
 
 
 class FakeDeezer:
-    def __init__(self, own=(), tracks=(), isrcs=None, own_type="album"):
+    def __init__(self, own=(), tracks=(), isrcs=None, own_type="album", by_name=(), records=None):
         self.own, self.tracks, self.isrcs = own, {t.id: t for t in tracks}, isrcs or {}
+        self.by_name, self.records = by_name, records or {}
         self.own_type, self.searches = own_type, []
 
     async def get_artist(self, artist_id):
@@ -32,7 +34,7 @@ class FakeDeezer:
         return [DeezerRelease(id=1, title="Mio", record_type=self.own_type)]
 
     async def release_tracks(self, release_id):
-        return list(self.own)
+        return list(self.own) if release_id == 1 else [self.tracks[i] for i in self.records.get(release_id, ())]
 
     async def get_track(self, track_id):
         return self.tracks[track_id]
@@ -46,6 +48,11 @@ class FakeDeezer:
         """Like the real one: only the main artist."""
         self.searches.append(query)
         return [track(t.id, t.title, (t.artist_ids[0], t.artist_names[0])) for t in self.tracks.values()]
+
+    async def search_all_tracks(self, query):
+        """Only the main artist, as in the real search."""
+        return [track(t.id, t.title, (t.artist_ids[0], t.artist_names[0]))
+                for t in self.tracks.values() if t.id in self.by_name]
 
 
 class FakeMusicBrainz:
@@ -105,10 +112,42 @@ async def test_same_title_of_others_in_a_collection_does_not_count_as_already_th
     assert [t.id for t in result.found] == [2]
 
 
-async def test_without_the_link_nothing_is_searched():
-    deezer = FakeDeezer()
-    result = await compare_in(deezer, FakeMusicBrainz(Recording("Uno"), artist=None), AMY)
+def on_record(id_, title, record, *artists) -> DeezerTrack:
+    return replace(track(id_, title, *artists, album=f"Disco {record}"), album_id=record)
+
+
+async def test_without_the_link_only_the_search_by_name():
+    deezer = FakeDeezer(tracks=[on_record(5, "Uno", 50, (AMY, "Amy Lee"))], by_name=[5])
+    result = await compare_in(deezer, FakeMusicBrainz(Recording("Due"), artist=None), AMY)
     assert result.linked is False and result.found == [] and deezer.searches == []
+    assert [[t.id for t in record] for record in result.by_name] == [[5]]
+
+
+async def test_search_by_name_looks_at_the_guests_and_leaves_namesakes_out():
+    deezer = FakeDeezer(by_name=[1, 2, 3], tracks=[
+        on_record(1, "777", 10, (3, "ZIS"), (AMY, "Amy Lee")),
+        on_record(2, "Altra", 20, (NAMESAKE, "Amy Lee")),
+        on_record(3, "Amy Lee", 30, (3, "ZIS"))])
+    result = await look(deezer)
+    assert [[t.title for t in record] for record in result.by_name] == [["777"]]
+    assert result.found == result.to_confirm == []
+
+
+async def test_the_other_songs_of_a_record_come_with_it():
+    amy = (AMY, "Amy Lee")
+    deezer = FakeDeezer(by_name=[1], records={10: [1, 2, 3]}, tracks=[
+        on_record(1, "Blind", 10, amy), on_record(2, "Blind, Pt. 2", 10, amy),
+        on_record(3, "Di altri", 10, (3, "ZIS"))])
+    assert [[t.id for t in record] for record in (await look(deezer)).by_name] == [[1, 2]]
+
+
+async def test_search_by_name_skips_what_is_known():
+    both = ((SEETHER, "Seether"), (AMY, "Amy Lee"))
+    deezer = FakeDeezer(own=[track(9, "Speak to Me", (AMY, "Amy Lee"))], by_name=[1, 2],
+                        tracks=[on_record(1, "Broken", 10, *both),
+                                on_record(2, "Speak to Me (Live)", 20, (AMY, "Amy Lee"))])
+    result = await look(deezer, Recording("Broken", (), ("Seether", "Amy Lee")))
+    assert [t.id for t in result.found] == [1] and result.by_name == []
 
 
 async def test_the_original_wins_over_an_older_remix_found_with_the_isrc():
@@ -127,7 +166,7 @@ async def test_only_a_remix_is_better_than_nothing():
 
 @pytest.mark.parametrize("title", [
     "Chandelier (Cutmore Radio Edit)", "Chandelier (MK D-troit Dub)", "Chandelier (Rhapsody Originals)",
-    "Chandelier (Edit) [feat. X]", "Chandelier (Live)"])
+    "Chandelier (Edit) [feat. X]", "Chandelier (Live)", "Chandelier (Original)"])
 def test_versions_of_the_same_song(title):
     assert song_key(title) == "chandelier" and not is_plain(title)
 

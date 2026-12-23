@@ -34,6 +34,7 @@ def report(result: CompareIn, seconds: float) -> dict:
         "gia_in_cns": result.own,
         "trovate": [track_data(t) for t in result.found],
         "da_confermare": [track_data(t) for t in result.to_confirm],
+        "da_confermare_per_disco": [[track_data(t) for t in record] for record in result.by_name],
         "non_su_deezer": [{"titolo": r.title, "artisti": list(r.credits)} for r in result.missing],
         "secondi": round(seconds),
     }
@@ -56,6 +57,7 @@ async def search(deezer, musicbrainz, ids: list[int], file: Path) -> bool:
             reports[str(artist_id)] = report(result, seconds)
             linked = "" if result.linked else ", non collegato a MusicBrainz"
             print(f"Artista {number}: {len(result.found)} trovate, {len(result.to_confirm)} da confermare, "
+                  f"{sum(map(len, result.by_name))} cercando il nome ({len(result.by_name)} dischi), "
                   f"{len(result.missing)} non su Deezer, {seconds:.0f} secondi{linked}", flush=True)
         file.write_text(json.dumps(reports, ensure_ascii=False, indent=1), encoding="utf-8")
     return all_ok

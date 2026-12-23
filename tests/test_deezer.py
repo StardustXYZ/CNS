@@ -223,3 +223,12 @@ async def test_dropped_connection_is_tried_again_only_when_asked(retry, calls):
             with pytest.raises(DeezerError):
                 await deezer.get_track(7)
     assert len(seen) == calls
+
+
+async def test_search_reads_all_the_pages():
+    song = {"id": 7, "title": "Broken", "artist": {"id": 1, "name": "Seether"}}
+    pages = [{"data": [song], "next": "altro"}, {"data": [song, {**song, "id": 8}]}]
+    log = []
+    async with client({"/search": pages}, log) as deezer:
+        assert [t.id for t in await deezer.search_all_tracks("Seether")] == [7, 8]
+    assert [r.url.params["index"] for r in log] == ["0", "100"]

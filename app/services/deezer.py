@@ -20,6 +20,7 @@ from app.services.titles import normalize_title
 
 DEEZER_API_URL = "https://api.deezer.com"
 PAGE_SIZE = 100
+SEARCH_PAGES = 5
 MAX_PAGES = 50  # 5000 releases: a safety stop if Deezer kept sending "next"
 MIN_INTERVAL = 0.15  # seconds between calls, well under 50 calls every 5 seconds
 QUOTA_ERROR_CODE = 4
@@ -302,3 +303,15 @@ class DeezerClient:
     async def search_tracks(self, query: str, limit: int = 25) -> list[DeezerTrack]:
         data = await self._get("/search", {"q": query, "limit": limit})
         return [DeezerTrack.from_api(hit) for hit in data.get("data", [])]
+
+    async def search_all_tracks(self, query: str) -> list[DeezerTrack]:
+        """Every page of a search: Deezer stops at about 300 results."""
+        tracks: dict[int, DeezerTrack] = {}
+        for page in range(SEARCH_PAGES):
+            data = await self._get("/search", {"q": query, "limit": PAGE_SIZE, "index": page * PAGE_SIZE})
+            for hit in data.get("data", []):
+                track = DeezerTrack.from_api(hit)
+                tracks[track.id] = track
+            if not data.get("next"):
+                break
+        return list(tracks.values())
