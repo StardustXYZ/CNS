@@ -10,7 +10,7 @@ import pytest
 from app import giro_compare_in as giro
 from app.giro_compare_in import MAX_SONGS, START_UNTIL, TURNS_PATH, artist_document, report_lines, run_search
 from app.services.compare_in import CompareIn
-from app.services.deezer import DeezerError, DeezerTrack
+from app.services.deezer import DeezerError, DeezerNotFound, DeezerTrack
 from app.services.firestore import encode_fields
 from app.services.musicbrainz import MusicBrainzError
 
@@ -111,6 +111,16 @@ async def test_an_error_keeps_the_old_songs_and_does_not_stop_the_others(search,
     assert db.turns[AMY] == NOW + timedelta(days=1)
     assert f"compare/{AVA}" in db.docs
     assert (report.errors, report.searched) == (1, 1)
+
+
+async def test_an_artist_deezer_does_not_have_waits_two_weeks_and_is_not_an_error(search):
+    # Alone on its night it would make every run fail, day after day
+    search.answers[AMY] = DeezerNotFound("no data")
+    db = Store(("a", AMY, "controllare"), docs={f"compare/{AMY}": {"canzoni": ["vecchie"]}})
+    report = await run_search(db, None, None, NOW)
+    assert db.docs[f"compare/{AMY}"] == {"canzoni": ["vecchie"]}
+    assert db.turns[AMY] == NOW + timedelta(days=14)
+    assert (report.errors, report.missing) == (0, 1)
 
 
 async def test_when_time_is_over_the_others_wait_for_the_next_run(search):

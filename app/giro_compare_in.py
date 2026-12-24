@@ -29,7 +29,7 @@ from zoneinfo import ZoneInfo
 from app.config import settings
 from app.controllo import LISTS_TO_CHECK, group_artists
 from app.services.compare_in import CompareIn, compare_in, song_key
-from app.services.deezer import DeezerClient, DeezerError, DeezerTrack
+from app.services.deezer import DeezerClient, DeezerError, DeezerNotFound, DeezerTrack
 from app.services.firestore import DocumentStore, FirestoreClient, FirestoreError
 from app.services.musicbrainz import MusicBrainzClient, MusicBrainzError
 
@@ -48,6 +48,7 @@ class Report:
     searched: int = 0
     postponed: int = 0
     errors: int = 0
+    missing: int = 0  # artists Deezer does not have any more
     songs: int = 0
     to_confirm: int = 0
     cut: int = 0  # songs left out of a document that was too long
@@ -114,6 +115,9 @@ async def run_search(db: DocumentStore, deezer, musicbrainz, now: datetime, *, c
                 break
             report.errors += 1  # alone it takes more than a run: the others must not wait for it
             turns[artist_id] = now + SEARCH_AGAIN
+        except DeezerNotFound:  # its page is not on Deezer any more: asking again every night is useless
+            report.missing += 1
+            turns[artist_id] = now + SEARCH_AGAIN
         except (DeezerError, MusicBrainzError):  # what was found last time stays
             report.errors += 1
             turns[artist_id] = now + RETRY_AFTER
@@ -137,6 +141,7 @@ def report_lines(report: Report) -> list[str]:
         f"| Artisti cercati ora | {report.searched} |",
         f"| Artisti rimandati al prossimo giro | {report.postponed} |",
         f"| Ricerche non riuscite | {report.errors} |",
+        f"| Artisti che Deezer non ha più | {report.missing} |",
         f"| Canzoni trovate in dischi di altri | {report.songs} |",
         f"| …da confermare | {report.to_confirm} |",
         f"| Canzoni lasciate fuori (troppe) | {report.cut} |",
