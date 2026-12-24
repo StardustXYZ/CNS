@@ -44,7 +44,7 @@ export async function ntfyAction(action) {
             await saveSettings(uid, { ntfy: topic });
             if (attempt !== shared.ntfyTest) return;
             shared.ntfyDraft = null;
-            Object.assign(attempt,{ state: "ok", message: topic ? "Salvato ✓" : "Argomento tolto: le uscite nuove resteranno solo in Novità." });
+            Object.assign(attempt, { state: "ok", message: topic ? "Salvato ✓" : "Argomento tolto: le uscite nuove resteranno solo in Novità." });
         } catch (err) {
             Object.assign(attempt, { state: "error", message: explainError(err) });
         }

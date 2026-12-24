@@ -44,33 +44,13 @@ class _CompareInState extends State<CompareIn> {
 
   Future<void> _menu(CompareSong s) async {
     final action = await showCnsSheet<String>(context, (sheet) {
-      Widget option(String action, CnsGlyph glyph, String title, [String? hint]) {
-        final color = action == 'hide' ? CnsColors.red : CnsColors.text;
-        return Semantics(
-          button: true,
-          child: InkWell(
-            onTap: () => Navigator.pop(sheet, action),
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(minHeight: 52),
-              child: Row(
-                spacing: 14,
-                children: [
-                  CnsIcon(glyph, size: 20, color: color),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(title, style: CnsText.choice.copyWith(color: color)),
-                        if (hint != null) Text(hint, style: CnsText.caption),
-                      ],
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
-        );
-      }
+      Widget option(String action, CnsGlyph glyph, String title, [String? hint]) => SheetOption(
+        glyph,
+        title,
+        hint: hint,
+        danger: action == 'hide',
+        onTap: () => Navigator.pop(sheet, action),
+      );
 
       return Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,

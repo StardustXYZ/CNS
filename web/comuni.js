@@ -38,4 +38,4 @@ export function notices() {
 /** Signed in, but Firebase refuses everything (e.g. the rules are not published yet). */
 export const notAllowed = () => Boolean(account.user) && shared.artists.state === "error" && shared.artists.code === "permission-denied";
 
-export const todayIso = () => { const d = new Date(); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`; };
+export const todayIso = () => isoDay(new Date());

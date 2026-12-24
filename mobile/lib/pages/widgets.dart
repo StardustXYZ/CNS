@@ -1,9 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import '../data/deezer.dart' show isWebLink;
 import '../data/discography_store.dart';
 import '../widgets/controls.dart';
 import '../widgets/icons.dart';
+export '../data/deezer.dart' show isWebLink;
 export '../widgets/artwork.dart';
 import '../theme.dart';
 import '../widgets/feedback.dart' show say;
@@ -15,14 +17,6 @@ class DiscographyScope extends InheritedNotifier<DiscographyStore> {
 
   static DiscographyStore of(BuildContext context) =>
       context.dependOnInheritedWidgetOfExactType<DiscographyScope>()!.notifier!;
-}
-
-/// Whether the text is a web address (https or http). Links come from Firestore, from
-/// Deezer and from backup files: anything else ("intent:", "tel:", "javascript:", …) is
-/// never launched.
-bool isWebLink(String url) {
-  final uri = Uri.tryParse(url.trim());
-  return uri != null && uri.hasAuthority && (uri.scheme == 'https' || uri.scheme == 'http');
 }
 
 /// Opens a link in its app (Spotify, Deezer) or in the browser.
@@ -72,4 +66,43 @@ String dateTimeLabel(DateTime d) {
   String two(int n) => n.toString().padLeft(2, '0');
   final l = d.toLocal();
   return '${two(l.day)}/${two(l.month)}/${l.year} alle ${two(l.hour)}:${two(l.minute)}';
+}
+
+/// One choice of a menu from the bottom of the screen: icon, name and a short explanation.
+class SheetOption extends StatelessWidget {
+  const SheetOption(this.glyph, this.title, {super.key, this.hint, this.danger = false, required this.onTap});
+  final CnsGlyph glyph;
+  final String title;
+  final String? hint;
+  final bool danger;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final color = danger ? CnsColors.red : CnsColors.text;
+    return Semantics(
+      button: true,
+      child: InkWell(
+        onTap: onTap,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: 52),
+          child: Row(
+            spacing: 14,
+            children: [
+              CnsIcon(glyph, size: 20, color: color),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(title, style: CnsText.choice.copyWith(color: color)),
+                    if (hint != null) Text(hint!, style: CnsText.caption),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
 }

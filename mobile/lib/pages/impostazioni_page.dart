@@ -35,11 +35,10 @@ class BackupScope extends InheritedWidget {
   bool updateShouldNotify(BackupScope oldWidget) => service != oldWidget.service;
 }
 
-/// Impostazioni: the account (with the allow list for the administrator), the notifications on
-/// this phone and the backup copy.
 /// The version of the app shown in Impostazioni (read at start from the APK; "" in the tests).
 String appVersion = '';
 
+/// Impostazioni: the account, the notifications on this phone, the backup copy and the app.
 class ImpostazioniPage extends StatelessWidget {
   const ImpostazioniPage({super.key});
 

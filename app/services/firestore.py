@@ -1,7 +1,7 @@
 """Firestore from GitHub: a thin async client for the REST API, signed in with the service account.
 
-The service account does not go through the security rules (they only let the owner's
-Google account in from the app), so GitHub can read the lists and write what it finds.
+The service account does not go through the security rules (they let every account into its
+own data only), so GitHub can read the lists and write what it finds.
 Values are converted between Python and Firestore's typed JSON ("stringValue", …).
 """
 

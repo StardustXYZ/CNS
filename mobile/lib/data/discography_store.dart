@@ -159,7 +159,7 @@ class DiscographyStore extends ChangeNotifier {
     }
   }
 
-  final _trackCounts = <String,int>{};
+  final _trackCounts = <String, int>{};
   int? trackCount(String releaseId) => _trackCounts[releaseId];
 
   final _tracks = <String, Future<List<Track>>>{};
@@ -167,8 +167,8 @@ class DiscographyStore extends ChangeNotifier {
 
   /// The songs of a release, asked to Deezer once while the app is open (a failure is retried).
   Future<List<Track>> tracks(String releaseId) =>
-      _tracks[releaseId] ??= _deezer.tracks(releaseId).then((tracks){
-        _trackCounts[releaseId]=tracks.length;
+      _tracks[releaseId] ??= _deezer.tracks(releaseId).then((tracks) {
+        _trackCounts[releaseId] = tracks.length;
         _changed();
         return tracks;
       }).catchError((Object err) {

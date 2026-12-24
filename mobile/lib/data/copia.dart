@@ -7,6 +7,8 @@
 
 import 'dart:convert';
 
+import 'deezer.dart' show isWebLink;
+
 const backupFormat = 'cns-copia';
 const backupVersion = 1;
 const _lists = ['controllare', 'recuperando', 'archivio'];
@@ -19,18 +21,13 @@ const _artistFields = [
 /// Whether the rules of Firestore accept this field: one of the wrong kind would make them refuse
 /// the whole restore, so it is left out (the same check as web/copia.js).
 bool _valid(String key, Object? value) => switch (key) {
-      'foto' || 'link' => value is String && value.length <= 500 && _isWeb(value),
+      'foto' || 'link' => value is String && value.length <= 500 && isWebLink(value),
       'fan' => value is num,
       'fatte' || 'canzoni' || 'compare' => value is Map && value.length <= 2000,
       'tipi_recupero' || 'tipi_avviso' => value is List && value.length <= 10,
       'auto_sposta' || 'fine_tenuta' => value is bool,
       _ => value != null,
     };
-
-bool _isWeb(String url) {
-  final uri = Uri.tryParse(url);
-  return uri != null && uri.hasAuthority && (uri.scheme == 'https' || uri.scheme == 'http');
-}
 
 final _topic = RegExp(r'^[A-Za-z0-9_-]{0,64}$');
 

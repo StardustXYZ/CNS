@@ -22,33 +22,13 @@ Future<void> releaseMenu(BuildContext context, SavedArtist artist, ReleaseGroup 
     final a = ArtistsScope.of(sheet).byId(artist.id);
     final state = a?.fatte[group.key]?.state;
     final inQueue = a != null && a.lista == Lists.recuperando && a.tipiRecupero.contains(group.kind);
-    Widget option(_Choice action, CnsGlyph glyph, String title, [String? hint]) {
-      final color = action == _Choice.hide ? CnsColors.red : CnsColors.text;
-      return Semantics(
-        button: true,
-        child: InkWell(
-          onTap: () => Navigator.pop(sheet, action),
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(minHeight: 52),
-            child: Row(
-              spacing: 14,
-              children: [
-                CnsIcon(glyph, size: 20, color: color),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(title, style: CnsText.choice.copyWith(color: color)),
-                      if (hint != null) Text(hint, style: CnsText.caption),
-                    ],
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
-      );
-    }
+    Widget option(_Choice action, CnsGlyph glyph, String title, [String? hint]) => SheetOption(
+      glyph,
+      title,
+      hint: hint,
+      danger: action == _Choice.hide,
+      onTap: () => Navigator.pop(sheet, action),
+    );
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,

@@ -203,6 +203,14 @@ String normalize(String text) {
   return folded.replaceAll(RegExp(r'[^\p{L}\p{N}\s]', unicode: true), ' ').replaceAll(RegExp(r'\s+'), ' ').trim();
 }
 
+/// Whether the text is a web address (https or http). Links come from Firestore, from
+/// Deezer and from backup files: anything else ("intent:", "tel:", "javascript:", …) is
+/// never launched.
+bool isWebLink(String url) {
+  final uri = Uri.tryParse(url.trim());
+  return uri != null && uri.hasAuthority && (uri.scheme == 'https' || uri.scheme == 'http');
+}
+
 /// The artist code in a Deezer link ("https://www.deezer.com/it/artist/12948083?..."), or null.
 String? artistIdFromLink(String text) =>
     RegExp(r'deezer\.com/(?:[a-z]{2}(?:-[a-z]{2})?/)?artist/(\d{1,20})', caseSensitive: false).firstMatch(text)?.group(1);

@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../data/artists.dart';
+import '../data/deezer.dart' show thousands;
 import '../data/news.dart';
 import '../data/release_labels.dart';
 import '../data/discografia.dart';
@@ -227,13 +228,12 @@ class _ArtistPageState extends State<ArtistPage> {
 
   Widget _hero(SavedArtist a, List<ReleaseGroup> visible, DateTime today, bool failed) {
     final last = arrange(visible).firstOrNull;
-    final fan = a.fan.toString().replaceAllMapped(RegExp(r'(\d)(?=(\d{3})+$)'), (m) => '${m[1]}.');
     final types = [
       for (final k in kinds.keys)
         if (a.tipiRecupero.contains(k)) k == 'ep' ? 'EP' : kinds[k]!.plural.toLowerCase(),
     ];
     final summary = [
-      if (a.fan > 0) '$fan fan',
+      if (a.fan > 0) '${thousands(a.fan)} fan',
       if (failed)
         'In ${Lists.labels[a.lista]}'
       else if (a.lista == Lists.recuperando)

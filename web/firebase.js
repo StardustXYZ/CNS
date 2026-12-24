@@ -4,7 +4,7 @@ import { artistChanges } from "./segnalibro.js";
 // The SDK is loaded when needed from Google's servers (the service worker keeps a copy for
 // offline use): if it cannot be loaded, the app still opens and just says so.
 // The configuration below is public by design: the data is protected by the rules in
-// firebase/firestore.rules, which let only the owner's account in.
+// firebase/firestore.rules, which let every account into its own data only.
 
 const SDK = "https://www.gstatic.com/firebasejs/13.1.0";
 const CONFIG = {

@@ -224,12 +224,6 @@ def release_notifications(news: UserNews, now: datetime) -> list:
     return [summary_notification([(n.artist.name, n.release) for n in releases], now)]
 
 
-def notifications_for(news: UserNews, now: datetime) -> list:
-    """One person's notifications: releases (one each up to 3, else one together), then the
-    announcements the same way, then the release-day reminders."""
-    return release_notifications(news, now) + announcement_notifications(news, now)
-
-
 def announcement_notifications(news: UserNews, now: datetime) -> list:
     """The announcements (one each up to 3, else one together) and the release-day reminders."""
     out = []

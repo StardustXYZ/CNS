@@ -109,8 +109,6 @@ class HomeShellState extends State<HomeShell> {
   }
 
   /// Opens one page of the menu (also from the home screen widget).
-  void goTo(int index) => _goTo(index);
-
   void _goTo(int index) {
     setState(() => _current = index);
     if (MediaQuery.disableAnimationsOf(context)) {

@@ -162,12 +162,6 @@ def best_match(query: str, artists: list[DeezerArtist]) -> DeezerArtist | None:
     return artists[0] if artists else None
 
 
-class ArtistSearcher(Protocol):
-    """Anything that can search artists by name (the real client or a test fake)."""
-
-    async def search_artists(self, query: str, limit: int = 10) -> list[DeezerArtist]: ...
-
-
 class DiscographySource(Protocol):
     """Anything that can list an artist's releases (the real client or a test fake)."""
 
