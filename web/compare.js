@@ -1,7 +1,11 @@
 // "Compare in": the songs of an artist on other people's records. GitHub finds them at night
 // (compare/{Deezer id}, the same for everybody); what a person decides about a song is in
 // their own artist, "compare": {song key: {s, t}}. The Android app has the same rules
-// (mobile/lib/data/compare_in.dart). Pure functions (tested in web/test/compare.test.mjs).
+// (mobile/lib/data/compare_in.dart). A song added by hand is kept whole in its own choice
+// ("canzone", with the names of GitHub's document), so nothing else has to know about it. Pure functions (tested in web/test/compare.test.mjs).
+
+import { baseTitle } from "./discografia.js";
+import { normalize, trackIdFromLink } from "./deezer.js";
 
 export const MINE = "c";     // "È suo": a song to confirm that was accepted
 export const NOT_MINE = "n"; // "Non è suo": hidden
@@ -26,6 +30,29 @@ export function songsOf(document) {
     }));
 }
 
+/** What is saved for a song of Deezer added by hand: its key and its data. */
+export function addedSong(track) {
+    const album = track.album || {};
+    const names = [track.artist, ...(track.contributors || [])].map((a) => text(a?.name)).filter(Boolean);
+    return {
+        key: normalize(baseTitle(track.title)) || `deezer ${track.id}`,
+        canzone: {
+            titolo: text(track.title), artisti: [...new Set(names)], disco: text(album.title), disco_id: album.id ? String(album.id) : "",
+            data: text(track.release_date) || text(album.release_date), copertina: text(album.cover_big) || text(album.cover),
+            link: text(track.link) || `https://www.deezer.com/track/${track.id}`,
+        },
+    };
+}
+
+/** GitHub's songs and the ones added by hand, except those GitHub has found too. */
+export function withAdded(songs, choices = {}) {
+    const keys = new Set(songs.map((s) => s.key));
+    const tracks = new Set(songs.map((s) => trackIdFromLink(s.link)).filter(Boolean));
+    const added = Object.entries(choices).filter(([, c]) => c?.canzone && typeof c.canzone === "object")
+        .flatMap(([key, c]) => songsOf({ canzoni: [{ ...c.canzone, chiave: key }] }));
+    return [...songs, ...added.filter((s) => !keys.has(s.key) && !tracks.has(trackIdFromLink(s.link))).map((s) => ({ ...s, added: true }))];
+}
+
 const choiceOf = (choices, key) => {
     const s = Object.hasOwn(choices || {}, key) ? choices[key]?.s : "";
     return STATES.includes(s) ? s : "";
@@ -48,8 +75,11 @@ export function splitSongs(songs, choices = {}) {
     return { shown, hidden, toConfirm: [...records.values()], heard: shown.filter((s) => s.heard).length };
 }
 
-/** A copy of the choices with the same one for all these songs. */
-export const choose = (choices, keys, state, now) => ({ ...choices, ...Object.fromEntries(keys.map((key) => [key, { s: state, t: now }])) });
+/** A copy of the choices with the same one for all these songs (what was added by hand stays). */
+export const choose = (choices, keys, state, now) => ({ ...choices, ...Object.fromEntries(keys.map((key) => {
+    const canzone = Object.hasOwn(choices, key) ? choices[key]?.canzone : null;
+    return [key, { s: state, t: now, ...(canzone ? { canzone } : {}) }];
+})) });
 
 /** A copy without the choice of one song: it goes back to what GitHub says of it. */
 export function forget(choices, key) {

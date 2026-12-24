@@ -52,7 +52,8 @@ export function render() {
     if (typing?.id === "search" && view.key === "cerca" && app.querySelector("#results")) {
         // Typing a search: redraw only the results, so the box keeps the focus and the keyboard
         app.querySelector("#results").innerHTML = searchResults(route().params.get("lista") === "recuperando" ? "recuperando" : "controllare");
-    } else if (("nota" in (typing?.dataset || {}) && view.key === "artista") || (typing?.id === "ntfy-topic" && view.key === "impostazioni")) {
+    } else if (("nota" in (typing?.dataset || {}) && view.key === "artista") || (typing?.id === "ntfy-topic" && view.key === "impostazioni")
+        || (typing?.id === "compare-link" && view.key === "artista")) {
         // Writing in a box: leave the page as it is until the box is left
     } else {
         app.innerHTML = account.user ? view.render() : pageWelcome();

@@ -1,6 +1,7 @@
 import 'package:cns/data/artists.dart';
 import 'package:cns/data/compare_in.dart';
 import 'package:cns/data/copia.dart';
+import 'package:cns/data/deezer.dart' show trackIdFromLink;
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -96,6 +97,88 @@ void main() {
     await tap(find.text('Nascoste perché non sue: 1'));
     await tap(find.text('Rimetti'));
     expect(saved(), {'forse': 'a', 'chissa': 'c'});
+  });
+
+  const halo = {
+    'id': 77, 'title': 'Halo (Live)', 'link': 'https://www.deezer.com/track/77', 'release_date': '2015-03-02', //
+    'artist': {'id': 5, 'name': 'Altro'},
+    'contributors': [{'id': 5, 'name': 'Altro'}, {'id': 80, 'name': 'League of Legends'}],
+    'album': {'id': 9, 'title': 'Concerto', 'cover_big': '', 'release_date': '2015-03-01'},
+  };
+
+  test('una canzone aggiunta a mano: gli stessi dati del sito, resta se si ascolta, non è doppia', () {
+    final (key, song) = addedSong(halo);
+    expect(key, 'halo');
+    expect(song['artisti'], ['Altro', 'League of Legends']);
+    expect((song['disco'], song['disco_id'], song['data']), ('Concerto', '9', '2015-03-02'));
+    var c = choicesFromJson({key: {'s': 'c', 't': 1, 'canzone': song}});
+    final added = withAdded(songs, c).last;
+    expect((added.added, added.title), (true, 'Halo (Live)'));
+    c = toggleHeard(toggleHeard(c, added, 2), added, 3);
+    expect(c[key]!.toJson(), {'s': 'c', 't': 3, 'canzone': song});
+    expect(withAdded(songs, forget(c, key)).length, songs.length);
+    expect(withAdded(songsOf({'canzoni': [_doc('halo', 'certa', '9', '2015')]}), c).length, 1);
+    expect(withAdded(songsOf({'canzoni': [{..._doc('altra', 'certa', '9', '2015'), 'link': song['link']}]}), c).length, 1);
+    expect(withAdded([], choicesFromJson({'a': {'s': 'c', 'canzone': 3}, 'b': {'s': 'c', 'canzone': {'titolo': 4}}})), isEmpty);
+  });
+
+  test('il codice della canzone si legge dal link', () {
+    expect(trackIdFromLink('https://www.deezer.com/it/track/3135556?utm=x'), '3135556');
+    expect(trackIdFromLink('deezer.com/track/12'), '12');
+    for (final no in ['https://www.deezer.com/it/album/12', 'https://example.com/track/12', 'Halo', '']) {
+      expect(trackIdFromLink(no), isNull, reason: no);
+    }
+  });
+
+  testWidgets('«Aggiungi una canzone»: dal link breve, poi si ascolta e si toglie', (tester) async {
+    final app = await open(tester, searched: false);
+    app.deezer.songs['77'] = halo;
+    app.deezer.shortLinks['https://link.deezer.com/s/1'] = 'https://www.deezer.com/it/track/77';
+    Future<void> tap(Finder what) async {
+      await tester.ensureVisible(what);
+      await tester.tap(what);
+      await tester.pumpAndSettle();
+    }
+
+    Future<void> add(String link) async {
+      await tester.enterText(find.widgetWithText(TextField, 'https://www.deezer.com/track/…'), link);
+      await tap(find.text('Aggiungi'));
+    }
+
+    Choices saved() => app.artistsBackend.saved('capo', '80')!.compare;
+    await tap(find.text('Aggiungi una canzone'));
+    await add('https://www.deezer.com/it/album/9');
+    expect(find.text('Questo non è il link di una canzone di Deezer.'), findsOneWidget);
+    await add('https://www.deezer.com/track/404');
+    expect(find.text('Non trovato su Deezer.'), findsOneWidget);
+    expect(saved(), isEmpty);
+    await add('https://link.deezer.com/s/1');
+    expect(saved()['halo']!.song!['titolo'], 'Halo (Live)');
+    expect(find.text('Halo (Live)'), findsOneWidget);
+    await tap(find.byTooltip('Ascoltata: Halo (Live)'));
+    expect((saved()['halo']!.state, saved()['halo']!.song != null), ('a', true));
+    await add('https://www.deezer.com/track/77');
+    expect(find.text('C’è già: Halo (Live).'), findsOneWidget);
+    await tap(find.byTooltip('Opzioni di Halo (Live)'));
+    expect(find.text('Non è suo'), findsNothing);
+    await tap(find.text('Togli dall’elenco'));
+    expect(saved(), isEmpty);
+  });
+
+  testWidgets('se Deezer non indica l’artista, prima di aggiungere chiede', (tester) async {
+    final app = await open(tester);
+    app.deezer.songs['77'] = {...halo, 'contributors': null};
+    await tester.tap(find.text('Aggiungi una canzone'));
+    await tester.pumpAndSettle();
+    for (final (answer, count) in [('Annulla', 0), ('Aggiungi', 1)]) {
+      await tester.enterText(find.widgetWithText(TextField, 'https://www.deezer.com/track/…'), 'deezer.com/track/77');
+      await tester.tap(find.text('Aggiungi'));
+      await tester.pumpAndSettle();
+      expect(find.text('Aggiungerla lo stesso?'), findsOneWidget);
+      await tester.tap(find.text(answer).last);
+      await tester.pumpAndSettle();
+      expect(app.artistsBackend.saved('capo', '80')!.compare.length, count);
+    }
   });
 
   testWidgets('artista non ancora cercato e rete assente', (tester) async {

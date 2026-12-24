@@ -77,15 +77,15 @@ Valori della pagina prezzi di Firebase a dicembre 2026: ricontrollali su
 
 | Servizio | Limite gratuito | Cosa usa CNS |
 |---|---|---|
-| Firestore: letture | 50.000 al giorno | "Compare in" rilegge tutti gli artisti una volta a notte; ogni giro (8 al giorno) legge tutti gli artisti di tutti, più In arrivo e telefoni; un giro al giorno anche Novità e impostazioni; l'app legge le liste a ogni apertura |
+| Firestore: letture | 50.000 al giorno | "Compare in" rilegge tutti gli artisti una volta a notte; ogni giro (al massimo 16 al giorno) legge tutti gli artisti di tutti, più In arrivo e telefoni; un giro al giorno anche Novità e impostazioni; l'app legge le liste a ogni apertura |
 | Firestore: scritture | 20.000 al giorno | Novità e "visti" scritti dal controllo, modifiche alle liste |
 | Firestore: cancellazioni | 20.000 al giorno | Novità svuotate, eliminazione account, pulizia |
 | Firestore: spazio | 1 GiB | pochi KB per account |
 | Authentication | gratis | email di verifica con un limite giornaliero |
 | Cloud Messaging | gratis | |
 
-Stima: con 50 artisti a persona il controllo fa circa 400 letture al giorno per persona e "Compare in"
-altre 50, più le aperture dell'app. Il limite arriva intorno alle 100 persone attive. Prima di allora va deciso se
+Stima: con 50 artisti a persona il controllo fa al massimo 800 letture al giorno per persona (16 giri, ma GitHub ne salta molti) e "Compare in"
+altre 50, più le aperture dell'app. Il limite arriva intorno alle 60 persone attive. Prima di allora va deciso se
 passare al piano Blaze (a consumo, serve una carta) o cambiare il controllo, per esempio leggendo
 gli artisti una volta sola e tenendo una copia su GitHub tra un giro e l'altro.
 Se un giorno si supera, Firestore smette di rispondere fino alle 9 del mattino (mezzanotte in

@@ -283,7 +283,7 @@ Come CNV: un'app Android vera accanto all'app web, che legge e scrive **gli stes
 
    Da provare all'inizio della fase in cui servono.
 
-**A parte, non legato all'app**: il controllo ogni 3 ore parte meno spesso del previsto. Si può aggiungere un secondo orario programmato sfasato (come i "due giri" di CNV), così se GitHub ne salta uno l'altro c'è.
+**A parte, non legato all'app** (fatto il 24/12/2026: secondo orario al minuto 47, a metà tra due giri): il controllo ogni 3 ore parte meno spesso del previsto. Si può aggiungere un secondo orario programmato sfasato (come i "due giri" di CNV), così se GitHub ne salta uno l'altro c'è.
 
 ### Fase 9 – Lettore MP3 (app a parte, più avanti)
 Un'app separata da CNS (decisione del 18/11/2026: tutto in una sola app sarebbe disordinato), con lo
@@ -389,12 +389,13 @@ La ricerca completa parte quando si aggiunge un artista; poi un aggiornamento og
   - le regole vanno pubblicate a mano prima dell'app nuova (`docs/regole-compare-in.md`).
 - [x] 12.3 (23/12/2026, `web/compare.js` e `web/apparizioni.js`, nell'app `compare_in.dart`; le prime 8 canzoni in vista, le altre da aprire) Sezione "Compare in" nella pagina dell'artista, app e sito: titolo, artista principale, disco, anno, spunta "Ascoltato".
 - [x] 12.4 (23/12/2026: si conferma un disco intero, poi ogni canzone si può nascondere, rimettere o segnare da sola) "Da confermare": "È suo" / "Non è suo", con la scelta ricordata e modificabile: anche dopo si deve poter tornare indietro (chiesto da Vinz il 23/12/2026). Il campo `compare` va aggiunto anche alla copia di sicurezza (`web/copia.js` e `copia.dart`), altrimenti un ripristino perde le scelte.
-- [ ] 12.5 "Aggiungi canzone" a mano, con il link di Deezer.
+- [x] 12.5 (24/12/2026, `web/apparizioni.js` e `web/compare.js`, nell'app `add_song.dart` e `compare_in.dart`) "Aggiungi una canzone" a mano, con il link di Deezer. La canzone sta nella scelta della persona, `compare.{chiave}.canzone`, con gli stessi campi di `compare/{ID Deezer}`: niente da cambiare nelle regole e la copia di sicurezza la tiene. Se poi la trova anche GitHub non è doppia. Se Deezer non indica l'artista in quella canzone, prima di aggiungerla si chiede.
 - [ ] 12.6 Versione personale con Spotify (idea di Vinz, 23/12/2026), da progettare. Condizioni lette quel giorno su developer.spotify.com:
   - livello "Personal": Premium per il proprietario, al massimo altre 5 persone, uso non commerciale. Quindi mai nella versione per gli store;
   - la ricerca e i dischi di un artista (compreso `appears_on`) ci sono ancora, 10 risultati per volta; la quota è una sola per tutto l'account sviluppatore, quindi in comune con gli script delle playlist, e i numeri non sono pubblici;
   - Spotify vieta di farsi un archivio dei suoi dati e chiede il link a Spotify accanto a titoli e copertine: niente dati di Spotify in `compare/`, che è uguale per tutti. Vanno chiesti al momento e mostrati a parte.
-- [ ] 12.6 Da decidere: avvisare anche quando esce una canzone nuova in un disco di altri?
+- [ ] 12.7 Da decidere: avvisare anche quando esce una canzone nuova in un disco di altri?
+- Omonimi con MusicBrainz (provato il 24/12/2026, scartato): su 6 artisti e 155 uscite di Deezer, 6 non risultano su MusicBrainz e solo una è davvero di un omonimo ("Je L'avoue" sotto Amy Lee); le altre 5 sono uscite sue recenti o rare. Di nessuna MusicBrainz dice che è di un altro. Resta "Non è suo".
 
 ---
 

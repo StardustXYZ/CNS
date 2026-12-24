@@ -38,6 +38,7 @@ const { clearNovita, unseenNovita, markNovitaSeen } = await import("../novita.js
 const { bookmarkAction, bookmarkSection } = await import("../recupero.js");
 const { ntfyAction, restoreBackup } = await import("../impostazioni.js");
 const { discographies } = await import("../stato.js");
+const { compareAction, typeSongLink } = await import("../apparizioni.js");
 
 const wait = (ms = 5) => new Promise((resolve) => { setTimeout(resolve, ms); });
 const page = () => byId("app").innerHTML;
@@ -216,6 +217,53 @@ test("un link breve di Deezer: il sito spiega cosa fare e non lo cerca come un n
         assert.match(search.error, /link brevi/);
     }
     assert.equal(asked, 0);
+});
+
+/** "Aggiungi una canzone" with this link; Deezer answers with ``track``. */
+async function addSong(link, track) {
+    document.head.appendChild = (script) => {
+        const callback = new URL(script.src).searchParams.get("callback");
+        setTimeout(() => window[callback]?.(track));
+    };
+    location.hash = "#/artista/1";
+    typeSongLink("1", link);
+    await compareAction({ dataset: { action: "compare-add", id: "1" } });
+}
+const HALO = { id: 77, title: "Halo", link: "https://www.deezer.com/track/77", release_date: "2015-03-02", artist: { id: 5, name: "Altro" },
+    contributors: [{ id: 5, name: "Altro" }, { id: 1, name: "Ava Max" }], album: { id: 9, title: "Concerto" } };
+
+test("«Aggiungi una canzone» salva la canzone del link nell’artista", async () => {
+    await addSong("https://www.deezer.com/it/track/77", HALO);
+    const [[kind, path, field, value]] = finto.writes;
+    assert.deepEqual([kind, path, field.parts, value.s, value.canzone.titolo], ["update", "utenti/io/artisti/1", ["compare", "halo"], "c", "Halo"]);
+    assert.match(page(), /Aggiunta: Halo/);
+});
+
+test("se la casella del link resta attiva (iPhone), il risultato si vede lo stesso", async () => {
+    const box = byId("compare-link");
+    Object.assign(box, { id: "compare-link", blur() { document.activeElement = null; } });
+    document.activeElement = box;
+    await addSong("https://www.deezer.com/it/track/77", HALO);
+    document.activeElement = null;
+    assert.match(page(), /Aggiunta: Halo/);
+});
+
+test("se Deezer non indica l’artista si chiede, e con «Aggiungi» la canzone si salva", async () => {
+    await addSong("https://www.deezer.com/it/track/77", { ...HALO, contributors: undefined });
+    assert.equal(finto.writes[0][3].canzone.titolo, "Halo");
+});
+
+test("«Aggiungi una canzone» spiega perché un link non va bene, senza salvare", async () => {
+    for (const [link, message] of [["", /Incolla il link/], ["https://link.deezer.com/s/1", /link brevi/], ["https://www.deezer.com/it/album/9", /una canzone/]]) {
+        await addSong(link, HALO);
+        assert.match(page(), message);
+    }
+    await addSong("https://www.deezer.com/it/track/1", { error: { type: "DataException", message: "no data", code: 800 } });
+    assert.match(page(), /Non trovo questa canzone/);
+    shared.artists.list = [{ ...AVA, compare: { halo: { s: "c", t: 1, canzone: { titolo: "Halo" } } } }];
+    await addSong("https://www.deezer.com/it/track/77", HALO);
+    assert.match(page(), /C’è già/);
+    assert.deepEqual(finto.writes, []);
 });
 
 test("ogni pagina in ogni stato, anche con dati mancanti o rovinati, senza errori né «undefined»", async () => {

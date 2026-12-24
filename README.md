@@ -16,7 +16,7 @@ Serve un account (Google, oppure email e password con l'email confermata): ognun
 |---|---|---|
 | App web | `web/`, pubblicata su GitHub Pages | Le liste, la discografia, Novità e Impostazioni, anche sul PC |
 | App Android | `mobile/` (Flutter) | Le stesse pagine, più notifiche native, widget, importazione e scelta a caso |
-| Controllo | `app/` (Python), su GitHub Actions ogni 3 ore | Cerca le uscite su Deezer e iTunes e manda le notifiche (ntfy e app) |
+| Controllo | `app/` (Python), su GitHub Actions più volte al giorno | Cerca le uscite su Deezer e iTunes e manda le notifiche (ntfy e app) |
 | Regole | `firebase/firestore.rules` | Chi può leggere e scrivere cosa in Firebase |
 
 Le due app leggono e scrivono gli stessi dati di Firebase: puoi usarle insieme.

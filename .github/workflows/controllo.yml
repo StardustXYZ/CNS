@@ -1,4 +1,4 @@
-# Controllo delle uscite, ogni 3 ore, anche con il PC spento.
+# Controllo delle uscite, più volte al giorno, anche con il PC spento.
 # Per ora (fase 2c) legge gli artisti di tutti gli utenti da Firebase e segna il giro in
 # stato/github (l'app lo mostra in Impostazioni). Il confronto con le uscite già viste e le
 # notifiche arrivano nella Fase 4.
@@ -12,6 +12,10 @@ on:
     # (in CNV i giri partivano anche con ore di ritardo). Con 8 giri al giorno, se uno salta
     # c'è il successivo. Ore UTC: in Italia 01:17, 04:17, 07:17… (02:17, 05:17… con l'ora legale).
     - cron: "17 */3 * * *"
+    # Un secondo orario a metà strada: dei giri qui sopra GitHub ne salta più della metà (a dicembre
+    # 2026 ne partivano 3 al giorno). Due giri vicini non fanno danni: girano uno alla volta e quello
+    # che è già stato visto non si annuncia di nuovo.
+    - cron: "47 1-22/3 * * *"
   workflow_dispatch:
 
 permissions:

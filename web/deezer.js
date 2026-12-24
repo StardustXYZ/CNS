@@ -34,6 +34,12 @@ export function artistIdFromLink(text) {
     return match ? match[1] : null;
 }
 
+/** The song code in a Deezer link ("https://www.deezer.com/it/track/3135556"), or null. */
+export function trackIdFromLink(text) {
+    const match = String(text || "").match(/(?:^|[/.])deezer\.com\/(?:[a-z]{2}(?:-[a-z]{2})?\/)?track\/(\d{1,20})/i);
+    return match ? match[1] : null;
+}
+
 /** The share links of the Deezer app: where they lead can be read by the Android app, not by a web page (no CORS). */
 export const isShortLink = (text) => /(link\.deezer\.com|deezer\.page\.link)\//i.test(text);
 
@@ -72,7 +78,7 @@ export function jsonp(path, params = {}) {
         const timer = setTimeout(() => { done(); reject(new Error("Deezer non risponde")); }, TIMEOUT_MS);
         window[name] = (data) => {
             done();
-            if (data && data.error) reject(new Error(data.error.message || "errore di Deezer"));
+            if (data && data.error) reject(Object.assign(new Error(data.error.message || "errore di Deezer"), { code: data.error.code }));
             else resolve(data);
         };
         script.onerror = () => { done(); reject(new Error("Deezer non raggiungibile")); };
@@ -89,6 +95,9 @@ export async function searchArtists(query) {
 export async function getArtist(id) {
     return artistFromApi(await jsonp(`/artist/${encodeURIComponent(id)}`));
 }
+
+/** One song as Deezer gives it (raw), with all its artists and its record. */
+export const getTrack = (id) => jsonp(`/track/${encodeURIComponent(id)}`);
 
 const PAGE_SIZE = 100;
 const MAX_PAGES = 50; // a safety stop: 5000 releases

@@ -114,6 +114,8 @@ class FakeDeezer implements DeezerApi {
   final discographies = <String, List<Release>>{};
   final trackLists = <String, List<Track>>{}; // release id -> songs
   final similar = <String, List<DeezerArtist>>{};
+  final songs = <String, Map<String, dynamic>>{}; // track id -> as Deezer gives it
+  final shortLinks = <String, String>{};
   final searches = <String>[];
   final discographyCalls = <String>[];
   bool down = false;
@@ -142,7 +144,12 @@ class FakeDeezer implements DeezerApi {
   }
 
   @override
-  Future<String> resolveLink(String link) async => 'https://www.deezer.com/it/profile/2529?utm=share';
+  Future<String> resolveLink(String link) async =>
+      shortLinks[link] ?? 'https://www.deezer.com/it/profile/2529?utm=share';
+
+  @override
+  Future<Map<String, dynamic>> track(String id) async =>
+      songs[id] ?? (throw const DeezerError('Non trovato su Deezer.'));
 
   @override
   Future<List<String>> topTitles(String artistId) async => ['Brano $artistId'];

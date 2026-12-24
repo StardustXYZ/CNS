@@ -9,6 +9,7 @@ import '../widgets/controls.dart';
 import '../widgets/feedback.dart';
 import '../widgets/icons.dart';
 import 'account_pages.dart' show attempt;
+import 'add_song.dart';
 import 'list_pages.dart' show ArtistsScope;
 import 'widgets.dart';
 
@@ -48,7 +49,7 @@ class _CompareInState extends State<CompareIn> {
         glyph,
         title,
         hint: hint,
-        danger: action == 'hide',
+        danger: action == 'hide' || action == 'drop',
         onTap: () => Navigator.pop(sheet, action),
       );
 
@@ -62,12 +63,16 @@ class _CompareInState extends State<CompareIn> {
           option('spotify', CnsGlyph.external, 'Apri su Spotify'),
           if (isWebLink(s.link)) option('deezer', CnsGlyph.external, 'Apri su Deezer'),
           const Divider(),
-          option('hide', CnsGlyph.hidden, 'Non è suo', 'L’ha fatta un omonimo: la nascondo'),
+          if (s.added)
+            option('drop', CnsGlyph.remove, 'Togli dall’elenco', 'L’hai aggiunta tu: puoi rimetterla con il link')
+          else
+            option('hide', CnsGlyph.hidden, 'Non è suo', 'L’ha fatta un omonimo: la nascondo'),
         ],
       );
     });
     if (!mounted || action == null) return;
     if (action == 'hide') return _save((c, now) => choose(c, [s.key], notMineChoice, now));
+    if (action == 'drop') return _save((c, _) => forget(c, s.key));
     await openLink(
       context,
       action == 'spotify' ? spotifySearchUrl(s.artists.firstOrNull ?? widget.artist.nome, s.title) : s.link,
@@ -78,7 +83,8 @@ class _CompareInState extends State<CompareIn> {
   Widget build(BuildContext context) => FutureBuilder(
     future: _document,
     builder: (context, snap) {
-      final songs = songsOf(snap.data);
+      final songs = withAdded(songsOf(snap.data), widget.artist.compare);
+      final ready = snap.connectionState == ConnectionState.done && !snap.hasError;
       return Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         spacing: 8,
@@ -98,12 +104,18 @@ class _CompareInState extends State<CompareIn> {
                 _document = ArtistsScope.of(context).compareIn(widget.artist.id);
               }),
             ),
-          ] else if (snap.data == null)
+          ] else if (songs.isEmpty && snap.data == null)
             const Text('Non ancora cercate: la ricerca gira di notte, qualche artista alla volta.', style: CnsText.subtitle)
           else if (songs.isEmpty)
             const Text('Nessuna canzone trovata sui dischi di altri.', style: CnsText.subtitle)
           else
             ..._lists(splitSongs(songs, widget.artist.compare)),
+          if (ready)
+            Disclosure(
+              'Aggiungi una canzone',
+              key: const ValueKey('aggiungi'),
+              child: AddSong(artist: widget.artist, songs: songs, now: widget.now),
+            ),
         ],
       );
     },

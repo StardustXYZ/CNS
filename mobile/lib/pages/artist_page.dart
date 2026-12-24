@@ -3,8 +3,6 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../data/artists.dart';
-import '../data/deezer.dart' show thousands;
-import '../data/news.dart';
 import '../data/release_labels.dart';
 import '../data/discografia.dart';
 import '../data/segnalibro.dart';
@@ -13,6 +11,7 @@ import '../widgets/controls.dart';
 import '../widgets/feedback.dart';
 import '../widgets/icons.dart';
 import '../widgets/navigation.dart';
+import 'artist_sections.dart';
 import 'bookmark.dart';
 import 'compare_in.dart';
 import 'discography.dart';
@@ -43,7 +42,6 @@ class _ArtistPageState extends State<ArtistPage> {
   bool _leaving = false;
   Timer? _justMarked; // running for a moment after "Ascoltato" or "Salta"
 
-  int get _now => widget.now?.call() ?? DateTime.now().millisecondsSinceEpoch;
 
   @override
   void initState() {
@@ -182,12 +180,19 @@ class _ArtistPageState extends State<ArtistPage> {
                 padding: const EdgeInsets.fromLTRB(20, 8, 20, 0),
                 sliver: SliverList.list(
                   children: [
-                    _hero(a, visibleGroups(groups, marks), news.today, failed),
-                    if (a.lista == Lists.recuperando) _bookmark(a, queue, failed),
-                    if (!failed && a.lista != Lists.archivio) _preferences(a),
+                    ArtistHero(a: a, visible: visibleGroups(groups, marks), today: news.today, failed: failed),
+                    if (a.lista == Lists.recuperando)
+                      BookmarkCard(
+                        a: a,
+                        queue: queue,
+                        failed: failed,
+                        onMark: (marks) => _mark(a, marks),
+                        now: widget.now,
+                      ),
+                    if (!failed && a.lista != Lists.archivio) KindPreferences(a: a),
                     for (final item in news.comingSoon(artistId: a.id))
-                      if (marks[newsKey(item, a.nome)]?.state != notMine) _coming(item, news.today),
-                    if (!failed) _lists(a),
+                      if (marks[newsKey(item, a.nome)]?.state != notMine) ComingCard(n: item, today: news.today),
+                    if (!failed) ListChoice(a: a),
                   ],
                 ),
               ),
@@ -196,7 +201,7 @@ class _ArtistPageState extends State<ArtistPage> {
                 padding: const EdgeInsets.fromLTRB(20, 0, 20, 32),
                 sliver: SliverList.list(
                   children: [
-                    if (failed) ...[if (a.lista != Lists.archivio) _preferences(a), _lists(a)],
+                    if (failed) ...[if (a.lista != Lists.archivio) KindPreferences(a: a), ListChoice(a: a)],
                     CompareIn(key: ValueKey('compare-${a.id}'), artist: a, now: widget.now),
                     RelatedArtists(artistId: a.id),
                     const SizedBox(height: 18),
@@ -232,263 +237,6 @@ class _ArtistPageState extends State<ArtistPage> {
             ],
           ),
         ),
-      ),
-    );
-  }
-
-  Widget _hero(SavedArtist a, List<ReleaseGroup> visible, DateTime today, bool failed) {
-    final last = arrange(visible).firstOrNull;
-    final types = [
-      for (final k in kinds.keys)
-        if (a.tipiRecupero.contains(k)) k == 'ep' ? 'EP' : kinds[k]!.plural.toLowerCase(),
-    ];
-    final summary = [
-      if (a.fan > 0) '${thousands(a.fan)} fan',
-      if (failed)
-        'In ${Lists.labels[a.lista]}'
-      else if (a.lista == Lists.recuperando)
-        types.length == 2 ? types.join(types.last == 'EP' ? ' ed ' : ' e ') : types.join(', ')
-      else if (last != null && last.date.isNotEmpty)
-        'ultima uscita il ${releaseDate(last.date, today: today)}',
-    ];
-    return Column(
-      children: [
-        ArtistPhoto(url: a.foto, name: a.nome, size: failed ? 88 : 112),
-        const SizedBox(height: 12),
-        Text(a.nome, style: failed ? CnsText.pick : CnsText.confirmation, textAlign: TextAlign.center),
-        if (summary.isNotEmpty) ...[
-          const SizedBox(height: 8),
-          Text(summary.join(' · '), style: CnsText.detail, textAlign: TextAlign.center),
-        ],
-        if (!failed) ...[const SizedBox(height: 10), MusicLinks(spotify: spotifySearchUrl(a.nome, ''), deezer: a.link)],
-        const SizedBox(height: 14),
-      ],
-    );
-  }
-
-  Widget _lists(SavedArtist a) => Column(
-    crossAxisAlignment: CrossAxisAlignment.stretch,
-    children: [
-      const SizedBox(height: 14),
-      const Text('LISTA', style: CnsText.eyebrow),
-      const SizedBox(height: 6),
-      CnsSegments<String>(
-        labels: Lists.labels,
-        value: a.lista,
-        onChanged: (value) => attempt(context, () => _store!.update(a.id, {'lista': value})),
-      ),
-    ],
-  );
-
-  Widget _coming(NewsItem n, DateTime today) {
-    final isToday = n.data == isoDay(today);
-    return Padding(
-      padding: const EdgeInsets.only(top: 14),
-      child: InkWell(
-        onTap: isWebLink(n.link) ? () => openLink(context, n.link) : null,
-        child: CnsCard(
-          padding: 14,
-          child: Row(
-            spacing: 12,
-            children: [
-              ReleaseCover(url: n.copertina, kind: n.tipo, size: 54),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    const StatusTag('In arrivo', color: CnsColors.aqua),
-                    const SizedBox(height: 4),
-                    Text(n.titolo, style: CnsText.artist),
-                    Text('${kinds[n.tipo]?.label ?? 'Uscita'} · ${comingDate(n.data, today)}', style: CnsText.label),
-                    if (isToday)
-                      MusicLinks(
-                        spotify: n.spotify.isNotEmpty ? n.spotify : spotifySearchUrl(n.artista, n.titolo),
-                        deezer: '',
-                      ),
-                  ],
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-
-  Widget _preferences(SavedArtist a) {
-    final catchUp = a.lista == Lists.recuperando;
-    final chosen = catchUp ? a.tipiRecupero : a.tipiAvviso;
-    void change(String key, bool on) {
-      final next = on ? [...chosen, key] : chosen.where((k) => k != key).toList();
-      if (next.isEmpty) {
-        say(
-          context,
-          catchUp
-              ? 'Lascia almeno un tipo da recuperare.'
-              : 'Lascia almeno un tipo: per non ricevere avvisi, sposta l’artista in Recuperando o Archivio.',
-        );
-        return;
-      }
-      attempt(context, () => _store!.update(a.id, {catchUp ? 'tipi_recupero' : 'tipi_avviso': next}));
-    }
-
-    return Padding(
-      padding: EdgeInsets.only(top: catchUp ? 14 : 0),
-      child: CnsCard(
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Text(catchUp ? 'Cosa recuperare' : 'Avvisi', style: CnsText.section),
-            if (!catchUp) ...[
-              const SizedBox(height: 10),
-              Text(
-                'Ti arriva una notifica quando ${a.nome} pubblica un’uscita di questi tipi.',
-                style: CnsText.subtitle,
-              ),
-            ],
-            const SizedBox(height: 6),
-            Wrap(
-              spacing: 8,
-              children: [
-                for (final k in kinds.keys)
-                  KindPill(k, selected: chosen.contains(k), onSelected: (on) => change(k, on)),
-              ],
-            ),
-            if (catchUp) ...[
-              const SizedBox(height: 4),
-              CnsSwitch(
-                'Quando finisco, sposta in Controllare',
-                value: a.autoSposta,
-                onChanged: (v) => attempt(context, () => _store!.update(a.id, {'auto_sposta': v})),
-              ),
-            ],
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _bookmark(SavedArtist a, BookmarkQueue? q, bool failed) {
-    final marks = a.fatte;
-    final g = q?.next;
-    final progress = q != null && q.total > 0;
-    final previous = undoLast(marks);
-    final songs = g == null ? null : tickLabel(a.canzoni, g, DiscographyScope.of(context).trackCount(g.main.id));
-    return CnsCard(
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        spacing: 14,
-        children: [
-          Row(
-            spacing: 6,
-            children: [
-              Expanded(
-                child: Text('SEGNALIBRO', style: CnsText.eyebrow.copyWith(color: CnsColors.accent)),
-              ),
-              if (progress)
-                Semantics(
-                  container: true,
-                  label:
-                      '${q.done} di ${q.total} (${q.percent}%) · ascoltate ${q.listenedCount}, saltate ${q.skippedCount}',
-                  excludeSemantics: true,
-                  child: Text.rich(
-                    TextSpan(
-                      children: [
-                        TextSpan(text: '${q.done}'),
-                        TextSpan(
-                          text: '/${q.total}',
-                          style: CnsText.state.copyWith(color: CnsColors.faint),
-                        ),
-                      ],
-                    ),
-                    style: CnsText.state.copyWith(fontWeight: FontWeight.w800, height: 1.45),
-                  ),
-                ),
-            ],
-          ),
-          if (progress) BookmarkBar(value: q.done / q.total),
-          if (q == null)
-            Text(
-              failed
-                  ? 'Il segnalibro torna appena Deezer risponde. Quello che hai segnato è salvato.'
-                  : 'Carico la discografia da Deezer…',
-              style: failed ? CnsText.body : CnsText.subtitle,
-            )
-          else if (q.total == 0)
-            const Text('Nessuna uscita da recuperare con i tipi scelti qui sotto.', style: CnsText.subtitle)
-          else if (g == null) ...[
-            const Text('Discografia finita', style: CnsText.section),
-            if (a.fineTenuta)
-              const Text(
-                'Resta in Recuperando: le uscite nuove compariranno qui, in fondo alla coda.',
-                style: CnsText.label,
-              )
-            else
-              CnsButton('Cosa ne facciamo?', tone: ButtonTone.secondary, onPressed: () => showFinished(context, a.id)),
-          ] else ...[
-            Semantics(
-              button: true,
-              child: InkWell(
-                onTap: () => openTracks(context, a, g, widget.now),
-                child: Row(
-                  spacing: 14,
-                  children: [
-                    ReleaseCover(url: g.main.cover, kind: g.kind, size: 86),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        spacing: 4,
-                        children: [
-                          const Text('Prossima da ascoltare', style: CnsText.caption),
-                          Text(g.main.title, style: CnsText.pick.copyWith(fontSize: 30)),
-                          Wrap(
-                            spacing: 6,
-                            crossAxisAlignment: WrapCrossAlignment.center,
-                            children: [
-                              ReleaseTag(g.kind, compact: true),
-                              Text(
-                                [releaseDate(g.date, yearOnly: true), if (songs != null) songs].join(' · '),
-                                style: CnsText.caption,
-                              ),
-                            ],
-                          ),
-                        ],
-                      ),
-                    ),
-                    const CnsIcon(CnsGlyph.next, color: CnsColors.faint, size: 22),
-                  ],
-                ),
-              ),
-            ),
-            ActionPair(
-              CnsButton(
-                'Ascoltato',
-                glyph: CnsGlyph.check,
-                onPressed: () => _mark(a, mark(marks, g.key, listened, _now)),
-              ),
-              CnsButton(
-                'Salta',
-                glyph: CnsGlyph.skip,
-                tone: ButtonTone.secondary,
-                onPressed: () => _mark(a, mark(marks, g.key, skipped, _now)),
-              ),
-            ),
-          ],
-          if (q != null && previous.$2 != null)
-            TextButton(
-              onPressed: () => saveBookmark(context, a, previous.$1),
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.center,
-                spacing: 6,
-                children: [
-                  const CnsIcon(CnsGlyph.undo, color: CnsColors.textMuted, size: 16),
-                  Flexible(
-                    child: Text('Annulla l’ultimo', style: CnsText.pill.copyWith(color: CnsColors.textMuted)),
-                  ),
-                ],
-              ),
-            ),
-        ],
       ),
     );
   }

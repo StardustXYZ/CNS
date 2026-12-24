@@ -53,6 +53,9 @@ abstract class DeezerApi {
   /// The favourite artists of a public Deezer profile (all pages).
   Future<List<DeezerArtist>> profileArtists(String profileId);
 
+  /// One song as Deezer gives it, with all its artists and its record.
+  Future<Map<String, dynamic>> track(String id);
+
   /// Where a short link (link.deezer.com/…) leads; other links come back as they are.
   Future<String> resolveLink(String link);
 
@@ -120,6 +123,9 @@ class DeezerClient implements DeezerApi {
 
   @override
   Future<DeezerArtist> artist(String id) async => DeezerArtist.fromApi(await _get('/artist/${Uri.encodeComponent(id)}'));
+
+  @override
+  Future<Map<String, dynamic>> track(String id) => _get('/track/${Uri.encodeComponent(id)}');
 
   @override
   Future<List<DeezerArtist>> profileArtists(String profileId) async {
@@ -214,6 +220,10 @@ bool isWebLink(String url) {
 /// The artist code in a Deezer link ("https://www.deezer.com/it/artist/12948083?..."), or null.
 String? artistIdFromLink(String text) =>
     RegExp(r'deezer\.com/(?:[a-z]{2}(?:-[a-z]{2})?/)?artist/(\d{1,20})', caseSensitive: false).firstMatch(text)?.group(1);
+
+/// The song code in a Deezer link ("https://www.deezer.com/it/track/3135556"), or null.
+String? trackIdFromLink(String text) =>
+    RegExp(r'(?:^|[/.])deezer\.com/(?:[a-z]{2}(?:-[a-z]{2})?/)?track/(\d{1,20})', caseSensitive: false).firstMatch(text)?.group(1);
 
 /// The profile code in a Deezer link ("https://www.deezer.com/it/profile/2529"), or null.
 String? profileIdFromLink(String text) =>

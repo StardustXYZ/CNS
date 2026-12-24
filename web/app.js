@@ -14,7 +14,7 @@ import { clearNovita } from "./novita.js";
 import { resetSearch, scheduleSearch } from "./cerca.js";
 import { alertAction, artistAction, saveNote } from "./artista.js";
 import { discographyAction, releaseMenu } from "./uscite.js";
-import { compareAction } from "./apparizioni.js";
+import { compareAction, typeSongLink } from "./apparizioni.js";
 import { bookmarkAction } from "./recupero.js";
 import { downloadBackup, ntfyAction, restoreBackup } from "./impostazioni.js";
 
@@ -58,6 +58,7 @@ document.addEventListener("click", (e) => {
 
 document.addEventListener("input", (e) => {
     if (e.target.id === "ntfy-topic") shared.ntfyDraft = e.target.value;
+    if (e.target.id === "compare-link") typeSongLink(e.target.dataset.id, e.target.value);
     if (e.target.id !== "search") return;
     search.query = e.target.value;
     scheduleSearch();
@@ -71,7 +72,7 @@ document.addEventListener("change", (e) => {
 
 document.addEventListener("focusout", (e) => {
     // After leaving the note box, draw the page again with what was saved
-    if ("nota" in e.target.dataset || e.target.id === "ntfy-topic") setTimeout(render, 0);
+    if ("nota" in e.target.dataset || ["ntfy-topic", "compare-link"].includes(e.target.id)) setTimeout(render, 0);
 });
 
 document.addEventListener("toggle", (e) => {
