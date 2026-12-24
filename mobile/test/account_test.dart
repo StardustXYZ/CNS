@@ -11,7 +11,7 @@ void main() {
   group("l'account", () {
     test("Google: si entra subito, e la vecchia email salvata nelle impostazioni va via", () async {
       final backend = FakeBackend();
-      final store = AccountStore(backend);
+      final store = AccountStore(backend, MemoryAdmittedStore());
       await store.signInWithGoogle();
       await settle();
       expect(store.user!.email, 'Capo@gmail.com');
@@ -26,7 +26,7 @@ void main() {
 
     test("un account nuovo con email aspetta la conferma, poi viene controllato", () async {
       final backend = FakeBackend();
-      final store = AccountStore(backend);
+      final store = AccountStore(backend, MemoryAdmittedStore());
       await store.register('nuovo@example.com', 'password1');
       await settle();
       expect(backend.sent, ['conferma:nuovo@example.com']);
@@ -43,7 +43,7 @@ void main() {
       final backend = FakeBackend()
         ..accounts['sconosciuto@example.com'] = 'password1'
         ..verifiedEmails.add('sconosciuto@example.com');
-      final store = AccountStore(backend);
+      final store = AccountStore(backend, MemoryAdmittedStore());
       await store.signInWithEmail('sconosciuto@example.com', 'password1');
       await settle();
       expect(store.admission, Admission.admitted);
@@ -51,7 +51,7 @@ void main() {
 
     test('se Firebase rifiuta lo stesso, l’account resta fuori e non si tocca niente', () async {
       final backend = FakeBackend()..refused = true;
-      final store = AccountStore(backend);
+      final store = AccountStore(backend, MemoryAdmittedStore());
       await store.signInWithEmail('amico@example.com', 'segreta1');
       await settle();
       expect(store.admission, Admission.notAdmitted);
@@ -60,7 +60,7 @@ void main() {
 
     test('eliminare: se Firebase chiede di confermare, prima la conferma, poi si cancella', () async {
       final backend = FakeBackend()..needsReauth = true;
-      final store = AccountStore(backend);
+      final store = AccountStore(backend, MemoryAdmittedStore());
       await store.signInWithEmail('amico@example.com', 'segreta1');
       await settle();
       expect(() => store.deleteAccount(), throwsA(isA<ReauthNeeded>().having((e) => e.google, 'google', isFalse)));
@@ -72,7 +72,7 @@ void main() {
     });
 
     test('password sbagliata: errore con parole chiare', () async {
-      final store = AccountStore(FakeBackend());
+      final store = AccountStore(FakeBackend(), MemoryAdmittedStore());
       expect(
         () => store.signInWithEmail('amico@example.com', 'sbagliata'),
         throwsA(isA<AccountError>().having((e) => e.message, 'message', 'Email o password sbagliate.')),
@@ -81,7 +81,7 @@ void main() {
 
     test('senza connessione il controllo dà errore, e "Riprova" funziona', () async {
       final backend = FakeBackend()..offline = true;
-      final store = AccountStore(backend);
+      final store = AccountStore(backend, MemoryAdmittedStore());
       await store.signInWithEmail('amico@example.com', 'segreta1');
       await settle();
       expect(store.admission, Admission.error);
@@ -90,8 +90,64 @@ void main() {
       expect(store.admission, Admission.admitted);
     });
 
+    testWidgets('senza rete chi era già entrato su questo telefono entra, e poi si ricontrolla', (tester) async {
+      final phone = MemoryAdmittedStore();
+      final first = AccountStore(FakeBackend(), phone);
+      await first.signInWithEmail('amico@example.com', 'segreta1');
+      await tester.pump();
+      expect(phone.uid, 'amico');
+
+      // The app opened again without connection
+      final backend = FakeBackend()..offline = true;
+      final store = AccountStore(backend, phone);
+      addTearDown(store.dispose);
+      final seen = <Admission>{};
+      store.addListener(() => seen.add(store.admission));
+      await store.signInWithEmail('amico@example.com', 'segreta1');
+      await tester.pump();
+      expect(store.admission, Admission.admitted);
+
+      // The connection is back: the check is done again, without leaving the pages meanwhile
+      seen.clear();
+      backend.offline = false;
+      await tester.pump(const Duration(minutes: 2));
+      expect(backend.forgotten, ['amico']);
+      expect(seen.difference({Admission.admitted}), isEmpty);
+    });
+
+    testWidgets('se al ricontrollo Firebase rifiuta l’account, resta fuori e il telefono lo dimentica', (tester) async {
+      final phone = MemoryAdmittedStore()..uid = 'amico';
+      final backend = FakeBackend()..offline = true;
+      final store = AccountStore(backend, phone);
+      addTearDown(store.dispose);
+      await store.signInWithEmail('amico@example.com', 'segreta1');
+      await tester.pump();
+      expect(store.admission, Admission.admitted);
+      backend
+        ..offline = false
+        ..refused = true;
+      await tester.pump(const Duration(minutes: 2));
+      expect(store.admission, Admission.notAdmitted);
+      expect(phone.uid, '');
+    });
+
+    test('senza rete un altro account non entra, e uscendo il telefono dimentica', () async {
+      final phone = MemoryAdmittedStore()..uid = 'capo';
+      final backend = FakeBackend()..offline = true;
+      final store = AccountStore(backend, phone);
+      await store.signInWithEmail('amico@example.com', 'segreta1');
+      await settle();
+      expect(store.admission, Admission.error);
+      backend.offline = false;
+      await store.checkAdmission();
+      expect(phone.uid, 'amico');
+      await store.signOut();
+      await settle();
+      expect(phone.uid, '');
+    });
+
     test('senza Firebase l’accesso non è disponibile', () async {
-      final store = AccountStore(null);
+      final store = AccountStore(null, MemoryAdmittedStore());
       expect(store.available, isFalse);
       expect(() => store.signInWithGoogle(), throwsA(isA<AccountError>()));
     });

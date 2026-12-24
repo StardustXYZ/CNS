@@ -34,6 +34,7 @@ class _ImportPageState extends State<ImportPage> {
   (int, int)? _progress;
   String? _problem;
   List<ImportCandidate>? _found;
+  List<String> _left = const []; // the names not looked for, when Deezer stopped answering
 
   @override
   void dispose() {
@@ -59,6 +60,7 @@ class _ImportPageState extends State<ImportPage> {
       _searching = true;
       _problem = null;
       _found = null;
+      _left = const [];
       _progress = null;
     });
     try {
@@ -73,6 +75,13 @@ class _ImportPageState extends State<ImportPage> {
               cancelled: () => _stopped,
             );
       if (mounted) setState(() => _found = found);
+    } on ImportInterrupted catch (stop) {
+      if (mounted) {
+        setState(() {
+          _found = stop.found;
+          _left = stop.left;
+        });
+      }
     } catch (err) {
       if (mounted) setState(() => _problem = '$err');
     } finally {
@@ -96,7 +105,15 @@ class _ImportPageState extends State<ImportPage> {
         1 => 'Aggiunto 1 artista a $label.',
         _ => 'Aggiunti $added artisti a $label.',
       });
-      Navigator.of(context).pop();
+      if (_left.isEmpty) {
+        Navigator.of(context).pop();
+      } else {
+        // Back to the list with the names still to look for
+        setState(() {
+          _input.text = _left.join('\n');
+          _found = null;
+        });
+      }
     } catch (err) {
       if (mounted) setState(() => _problem = '$err');
     } finally {
@@ -223,6 +240,13 @@ class _ImportPageState extends State<ImportPage> {
                 }, style: CnsText.state),
               ),
               if (summary.isNotEmpty) ...[const SizedBox(height: 4), Text(summary, style: CnsText.note)],
+              if (_left.isNotEmpty) ...[
+                const SizedBox(height: 10),
+                _ProblemLine(
+                  'Deezer ha smesso di rispondere: ${_left.length == 1 ? 'resta 1 nome' : 'restano ${_left.length} nomi'} da cercare. '
+                  'Aggiungi questi artisti e poi riprendi da lì.',
+                ),
+              ],
               const SizedBox(height: 14),
               for (final e in namesakes.entries) ...[
                 CnsCard(

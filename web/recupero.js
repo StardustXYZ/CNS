@@ -67,12 +67,25 @@ export function bookmarkSection(a) {
                 <input type="checkbox" role="switch" data-action="bm-auto" data-id="${id}"${a.auto_sposta ? " checked" : ""}></label></div>`;
 }
 
+const DOUBLE_TAP_MS = 500;
+let lastMark = -Infinity; // when "Ascoltato" or "Salta" was last pressed
+
+/** After "Ascoltato" the same button is already about the next release: a tap too close is a double tap. */
+function doubleTap(action) {
+    if (!["bm-listened", "bm-skip", "bm-end"].includes(action)) return false;
+    const now = performance.now();
+    if (now - lastMark < DOUBLE_TAP_MS) return true;
+    if (action !== "bm-end") lastMark = now;
+    return false;
+}
+
 /** Ascoltato, Salta, Annulla, Arrivato qui, tipi, fine della discografia: saved in the artist's document. */
 export async function bookmarkAction(target) {
     const uid = account.user?.uid;
     const a = savedArtist(target.dataset.id);
     if (!uid || !a) return;
     const { action, key, kind, choice } = target.dataset;
+    if (doubleTap(action)) return;
     shared.actionError = "";
     shared.infoMessage = "";
     if (action === "bm-notmine") {

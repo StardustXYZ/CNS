@@ -125,9 +125,11 @@ class BackupService {
   Future<void> restore(ParsedBackup backup) async {
     final uid = _uid;
     try {
-      await _backend!.restoreArtists(uid, backup.artists);
       final topic = backup.ntfy;
-      if (topic != null && topic.isNotEmpty) await _backend.saveSettings(uid, {'ntfy': topic});
+      await Future.wait([
+        _backend!.restoreArtists(uid, backup.artists),
+        if (topic != null && topic.isNotEmpty) _backend.saveSettings(uid, {'ntfy': topic}),
+      ]);
     } catch (err) {
       throw AccountError('Copia non ripristinata: $err');
     }

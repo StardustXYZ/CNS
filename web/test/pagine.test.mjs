@@ -35,7 +35,8 @@ const { render } = await import("../naviga.js");
 const { scheduleSearch } = await import("../cerca.js");
 const { artistAction } = await import("../artista.js");
 const { clearNovita, unseenNovita, markNovitaSeen } = await import("../novita.js");
-const { bookmarkSection } = await import("../recupero.js");
+const { bookmarkAction, bookmarkSection } = await import("../recupero.js");
+const { ntfyAction, restoreBackup } = await import("../impostazioni.js");
 const { discographies } = await import("../stato.js");
 
 const wait = (ms = 5) => new Promise((resolve) => { setTimeout(resolve, ms); });
@@ -142,6 +143,79 @@ test("cambiando account il messaggio della copia di quello prima se ne va", () =
     Object.assign(backupStatus, { ok: true, message: "Copia salvata: 12 artisti" });
     signIn("altro");
     assert.equal(backupStatus.message, "");
+});
+
+test("due tocchi veloci su «Ascoltato» segnano una sola uscita", async () => {
+    const releases = ["Uno", "Due", "Tre"].map((title, i) => ({ id: String(i + 5), title, type: "single", date: `202${i}-01-01` }));
+    discographies.set("1", { state: "ok", releases, savedAt: new Date().toISOString(), error: "" });
+    shared.artists.list = [{ ...AVA, lista: "recuperando" }];
+    const tap = (key, action = "bm-listened") => bookmarkAction({ dataset: { action, id: "1", key } });
+    tap("single|uno");
+    await wait(100);
+    tap("single|due"); // the button is already the one of the next release
+    tap("single|due", "bm-skip");
+    assert.equal(finto.writes.length, 1);
+    await wait(500);
+    tap("single|due");
+    assert.equal(finto.writes.length, 2);
+    await wait(500);
+});
+
+/** Lets the promises go on while the clock is held by the test. */
+const promises = async () => { for (let i = 0; i < 5; i++) await new Promise((resolve) => { setImmediate(resolve); }); };
+const WAITING = /Sei senza connessione: si salva da solo quando torna la rete/;
+
+test("senza rete «Salva» dell’argomento ntfy dice che si salverà dopo", async (t) => {
+    t.mock.timers.enable({ apis: ["setTimeout"] });
+    location.hash = "#/impostazioni";
+    shared.ntfyDraft = "cns-prova";
+    finto.offline = true;
+    ntfyAction("ntfy-save");
+    await promises();
+    assert.doesNotMatch(page(), WAITING); // not at once: usually the answer is quick
+    t.mock.timers.tick(4000);
+    assert.match(page(), WAITING);
+    assert.deepEqual(finto.writes, [["set", "utenti/io", { ntfy: "cns-prova" }]]);
+    shared.ntfyDraft = null;
+});
+
+test("con la rete «Salva» risponde e il messaggio di attesa non compare", async (t) => {
+    t.mock.timers.enable({ apis: ["setTimeout"] });
+    location.hash = "#/impostazioni";
+    shared.ntfyDraft = "cns-prova";
+    await ntfyAction("ntfy-save");
+    t.mock.timers.tick(10000);
+    assert.match(page(), /Salvato ✓/);
+    assert.doesNotMatch(page(), WAITING);
+});
+
+test("senza rete «Ripristina» mette in coda tutta la copia e lo dice", async (t) => {
+    t.mock.timers.enable({ apis: ["setTimeout"] });
+    location.hash = "#/impostazioni";
+    finto.offline = true;
+    const artisti = Array.from({ length: 401 }, (_, i) => ({ id: String(i + 1), nome: `Artista ${i}`, lista: "archivio" }));
+    const text = JSON.stringify({ formato: "cns-copia", versione: 1, artisti, impostazioni: { ntfy: "cns-prova" } });
+    restoreBackup({ files: [{ text: async () => text }], value: "" });
+    await promises();
+    t.mock.timers.tick(1); // the window that asks
+    await promises();
+    // All of it is with Firestore, that keeps it: nothing waits for the first answer
+    assert.deepEqual(finto.writes.map((w) => w[0]), ["batch", "batch", "set"]);
+    t.mock.timers.tick(4000);
+    assert.match(page(), WAITING);
+});
+
+test("un link breve di Deezer: il sito spiega cosa fare e non lo cerca come un nome", async () => {
+    let asked = 0;
+    document.head.appendChild = () => { asked += 1; };
+    for (const link of ["https://link.deezer.com/s/31abc", "https://deezer.page.link/xyz"]) {
+        search.query = link;
+        scheduleSearch();
+        await wait(400);
+        assert.equal(search.state, "error");
+        assert.match(search.error, /link brevi/);
+    }
+    assert.equal(asked, 0);
 });
 
 test("ogni pagina in ogni stato, anche con dati mancanti o rovinati, senza errori né «undefined»", async () => {

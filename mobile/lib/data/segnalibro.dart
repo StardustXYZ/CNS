@@ -143,10 +143,9 @@ Canzoni canzoniFromJson(Object? value) {
   return out;
 }
 
-Map<String, dynamic> canzoniToJson(Canzoni canzoni) => {for (final e in canzoni.entries) e.key: {...e.value}};
-
-/// Ticks or unticks one song. Ticking the last one marks the release as listened; unticking a
-/// song of a release listened to takes the mark away (the release is no longer complete).
+/// Ticks or unticks one song. Ticking the last one marks the release as listened; unticking one
+/// when they were all ticked takes the mark away. A release marked as a whole ("Ascoltato", with
+/// some songs not ticked) stays listened.
 (Canzoni, Fatte) toggleSong(
   Canzoni canzoni,
   Fatte fatte,
@@ -159,8 +158,9 @@ Map<String, dynamic> canzoniToJson(Canzoni canzoni) => {for (final e in canzoni.
   final ticks = {...?canzoni[releaseKey]};
   final nextFatte = {...fatte};
   if (ticks.containsKey(songKey)) {
+    final complete = allSongs.every(ticks.containsKey);
     ticks.remove(songKey);
-    if (nextFatte[releaseKey]?.state == listened) nextFatte.remove(releaseKey);
+    if (complete && nextFatte[releaseKey]?.state == listened) nextFatte.remove(releaseKey);
   } else {
     ticks[songKey] = now;
     if (allSongs.isNotEmpty && allSongs.every(ticks.containsKey)) nextFatte[releaseKey] = Mark(listened, now);

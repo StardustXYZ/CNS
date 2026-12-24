@@ -143,7 +143,7 @@ class PrivacyPage extends StatelessWidget {
     ),
     (
       'Controllo e notifiche',
-      'Ogni tre ore un programma su GitHub controlla su Deezer e iTunes gli artisti che segui. Nel registro pubblico scrive solo numeri.',
+      'Più volte al giorno un programma su GitHub controlla su Deezer e iTunes gli artisti che segui. Nel registro pubblico scrive solo numeri.',
     ),
     (
       'Cosa non fa',

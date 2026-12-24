@@ -39,3 +39,14 @@ export function notices() {
 export const notAllowed = () => Boolean(account.user) && shared.artists.state === "error" && shared.artists.code === "permission-denied";
 
 export const todayIso = () => isoDay(new Date());
+
+/** Without connection Firestore keeps a change and answers only when it is sent: after a while ``tell`` says so. */
+export const WAITING = "Sei senza connessione: si salva da solo quando torna la rete.";
+export async function tellIfSlow(saving, tell) {
+    const timer = setTimeout(tell, 4000);
+    try {
+        await saving;
+    } finally {
+        clearTimeout(timer);
+    }
+}

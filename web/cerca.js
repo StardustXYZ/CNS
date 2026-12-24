@@ -1,5 +1,5 @@
 // The search of an artist on Deezer, to add it to a list.
-import { artistIdFromLink, fansLabel, getArtist, searchArtists } from "./deezer.js";
+import { artistIdFromLink, fansLabel, getArtist, isShortLink, searchArtists } from "./deezer.js";
 import { esc, icon, photo } from "./ui.js";
 import { LISTS, search } from "./stato.js";
 import { header, notices, plural, savedArtist } from "./comuni.js";
@@ -50,6 +50,12 @@ export function scheduleSearch() {
     const query = search.query.trim();
     if (!query) {
         resetSearch();
+        render();
+        return;
+    }
+    if (isShortLink(query)) {
+        Object.assign(search, { state: "error", results: [],
+            error: "I link brevi di Deezer non si aprono dal sito: apri il link e incolla qui l’indirizzo lungo, oppure cerca il nome." });
         render();
         return;
     }

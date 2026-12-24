@@ -71,16 +71,19 @@ export async function readCompareIn(id) {
 
 // ------------------------------------------------------------------ backup
 
-/** Write back the artists of a backup, all together (each one replaces the saved artist with the same code). */
+/** Write back the artists of a backup (each one replaces the saved artist with the same code). All the
+ * pieces are given to Firestore at once: without connection it keeps them and sends them later. */
 export async function restoreArtists(uid, artists) {
     const { db, storeMod } = sdk;
+    const pieces = [];
     for (let i = 0; i < artists.length; i += 400) { // Firestore takes up to 500 writes at once
         const batch = storeMod.writeBatch(db);
         for (const { id, ...fields } of artists.slice(i, i + 400)) {
             batch.set(storeMod.doc(db, `utenti/${uid}/artisti/${id}`), fields);
         }
-        await batch.commit();
+        pieces.push(batch.commit());
     }
+    await Promise.all(pieces);
 }
 
 // ------------------------------------------------------------------ deleting the account

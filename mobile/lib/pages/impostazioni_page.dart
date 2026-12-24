@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import '../data/account.dart' show AccountStore, ReauthNeeded;
@@ -220,7 +222,15 @@ class _BackupCardState extends State<BackupCard> {
     final backup = await service.choose();
     if (backup == null || !mounted) return null;
     if (!await _confirm(backup)) return null;
-    await _working(() => service.restore(backup));
+    // Without connection Firestore keeps the copy and answers only when it is sent
+    final slow = Timer(const Duration(seconds: 4), () {
+      if (mounted) setState(() => _show('Sei senza connessione: si salva da solo quando torna la rete.', ok: true));
+    });
+    try {
+      await _working(() => service.restore(backup));
+    } finally {
+      slow.cancel();
+    }
     final n = backup.artists.length;
     return '${n == 1 ? 'Ripristinato' : 'Ripristinati'} ${_artists(n)} ✓';
   }

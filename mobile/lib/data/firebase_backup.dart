@@ -13,14 +13,17 @@ class FirebaseBackupBackend implements BackupBackend {
 
   @override
   Future<void> restoreArtists(String uid, List<(String, Map<String, dynamic>)> artists) async {
-    // Firestore takes up to 500 writes at once
+    // Firestore takes up to 500 writes at once. All the pieces are given to it together: without
+    // connection it keeps them and sends them later.
+    final pieces = <Future<void>>[];
     for (var start = 0; start < artists.length; start += 400) {
       final batch = _db.batch();
       for (final (id, fields) in artists.skip(start).take(400)) {
         batch.set(_db.doc('utenti/$uid/artisti/$id'), fields);
       }
-      await batch.commit();
+      pieces.add(batch.commit());
     }
+    await Future.wait(pieces);
   }
 
   @override

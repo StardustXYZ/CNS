@@ -12,6 +12,14 @@ class ImportCandidate {
   bool selected;
 }
 
+/// Deezer stopped answering in the middle of a list: what was found, and the names still to look for.
+class ImportInterrupted implements Exception {
+  const ImportInterrupted(this.found, this.left);
+
+  final List<ImportCandidate> found;
+  final List<String> left;
+}
+
 /// At most this many names in one import: one Deezer search each.
 const maxImportNames = 200;
 
@@ -30,7 +38,8 @@ List<String> parseNames(String text) {
 
 /// Looks for every name on Deezer, one at a time with a pause (Deezer limits how many
 /// requests arrive together). Only an exact name is chosen by itself; a different name is
-/// shown unchecked, to be checked by hand if it is right.
+/// shown unchecked, to be checked by hand if it is right. Throws [ImportInterrupted] when Deezer
+/// stops answering after some names.
 Future<List<ImportCandidate>> findByNames(
   DeezerApi deezer,
   List<String> names, {
@@ -43,7 +52,13 @@ Future<List<ImportCandidate>> findByNames(
     if (cancelled?.call() ?? false) break;
     if (i > 0) await Future<void>.delayed(pause);
     final name = names[i];
-    final results = await deezer.searchArtists(name, limit: 10);
+    final List<DeezerArtist> results;
+    try {
+      results = await deezer.searchArtists(name, limit: 10);
+    } on DeezerError {
+      if (found.isEmpty) rethrow;
+      throw ImportInterrupted(found, names.sublist(i));
+    }
     final exact = {for (final a in results) if (isExactMatch(name, a)) a.id: a};
     if (exact.length > 1) {
       for (final a in exact.values) {

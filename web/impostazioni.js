@@ -3,7 +3,7 @@ import { explainError, restoreArtists, saveSettings } from "./firebase.js";
 import { backupFileName, buildBackup, parseBackup } from "./copia.js";
 import { ask, dayOf, esc, icon } from "./ui.js";
 import { account, backupStatus, shared, TOPIC_PATTERN } from "./stato.js";
-import { header, notAllowed, notices, pad, plural } from "./comuni.js";
+import { header, notAllowed, notices, pad, plural, tellIfSlow, WAITING } from "./comuni.js";
 import { render } from "./naviga.js";
 import { accountCard } from "./account.js";
 
@@ -17,7 +17,7 @@ function buildLabel() {
 function ntfyCard() {
     const saved = shared.userSettings.data.ntfy || "";
     const topic = shared.ntfyDraft ?? saved;
-    const status = { sending: `<p class="muted">Invio…</p>`, ok: `<p class="ok" role="status">${esc(shared.ntfyTest.message)}</p>`,
+    const status = { sending: `<p class="muted">Invio…</p>`, waiting: `<p class="muted" role="status">${WAITING}</p>`, ok: `<p class="ok" role="status">${esc(shared.ntfyTest.message)}</p>`,
         error: `<p class="error" role="alert">${esc(shared.ntfyTest.message)}</p>` }[shared.ntfyTest.state] || "";
     return `<div class="card">
         <p>Dal web arrivano con l’app ntfy. Scegli un argomento difficile da indovinare e usa lo stesso nell’app ntfy.</p>
@@ -41,7 +41,10 @@ export async function ntfyAction(action) {
             return;
         }
         try {
-            await saveSettings(uid, { ntfy: topic });
+            await tellIfSlow(saveSettings(uid, { ntfy: topic }), () => {
+                Object.assign(attempt, { state: "waiting", message: "" });
+                render();
+            });
             if (attempt !== shared.ntfyTest) return;
             shared.ntfyDraft = null;
             Object.assign(attempt, { state: "ok", message: topic ? "Salvato ✓" : "Argomento tolto: le uscite nuove resteranno solo in Novità." });
@@ -107,8 +110,14 @@ export async function restoreBackup(input) {
         if (!(await ask({ title: "Ripristinare la copia?", confirm: "Ripristina",
             text: `Ripristino ${plural(backup.artists.length, "artista", "artisti")} dalla copia${day ? ` ${day}` : ""}.${skipped} Quelli con lo stesso codice vengono sostituiti, gli altri restano.` }))) return;
         if (account.user?.uid !== uid) return;
-        await restoreArtists(uid, backup.artists);
-        if (backup.ntfy) await saveSettings(uid, { ntfy: backup.ntfy });
+        const saving = [restoreArtists(uid, backup.artists)];
+        if (backup.ntfy) saving.push(saveSettings(uid, { ntfy: backup.ntfy }));
+        await tellIfSlow(Promise.all(saving), () => {
+            if (account.user?.uid !== uid) return;
+            Object.assign(backupStatus, { ok: true, message: WAITING });
+            render();
+        });
+        if (account.user?.uid !== uid) return; // the message would be about the other account
         Object.assign(backupStatus, { ok: true, message: `Copia ripristinata: ${plural(backup.artists.length, "artista", "artisti")}` });
     } catch (err) {
         Object.assign(backupStatus, { ok: false, message: `Copia non ripristinata: ${err.code ? explainError(err) : err.message}.` });

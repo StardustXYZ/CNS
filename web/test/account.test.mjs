@@ -15,7 +15,7 @@ test("il cambio account azzera bozza e prove ntfy, anche con una risposta in rit
     const context = vm.createContext({
         document: { getElementById: () => box },
         watchDocument: watch, watchArtists: watch, watchAnteprime: watch, watchNovita: watch,
-        saveSettings: () => saved,
+        saveSettings: () => saved, tellIfSlow: (saving) => saving,
     });
     const run = (code) => vm.runInContext(code, context);
     run(source);

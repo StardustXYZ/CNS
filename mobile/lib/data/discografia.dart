@@ -189,13 +189,6 @@ List<ReleaseGroup> arrange(List<ReleaseGroup> groups, {String kind = '', bool ol
   return chosen;
 }
 
-/// "06/11/2026" from "2026-11-06"; "data sconosciuta" without a date.
-String dateLabel(String iso) {
-  if (iso.isEmpty) return 'data sconosciuta';
-  final parts = iso.split('-');
-  return '${parts[2]}/${parts[1]}/${parts[0]}';
-}
-
 /// Spotify's search page for the release; on Android it opens the Spotify app (no exact link
 /// without its API).
 String spotifySearchUrl(String artist, String title) =>

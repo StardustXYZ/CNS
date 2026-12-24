@@ -54,7 +54,7 @@ Future<void> main() async {
   } catch (err) {
     debugPrint('Firebase non avviato: $err'); // the access screen says that the account is not available
   }
-  final account = AccountStore(accountBackend);
+  final account = AccountStore(accountBackend, FileAdmittedStore());
   final deezer = DeezerClient();
   final artists = ArtistStore(account, artistsBackend);
   final news = NewsStore(account, newsBackend, FileSeenStore());

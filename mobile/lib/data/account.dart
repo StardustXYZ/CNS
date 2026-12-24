@@ -1,6 +1,8 @@
 import 'dart:async';
+import 'dart:io';
 
 import 'package:flutter/foundation.dart';
+import 'package:path_provider/path_provider.dart';
 
 /// The signed-in account, as the app needs it.
 @immutable
@@ -63,14 +65,56 @@ abstract class AccountBackend {
   Future<void> deleteAccount();
 }
 
+/// The last account let in on this phone: without connection it gets in again.
+abstract class AdmittedStore {
+  Future<String> read(); // "" when there is none
+  Future<void> write(String uid);
+}
+
+class FileAdmittedStore implements AdmittedStore {
+  Future<File> _file() async => File('${(await getApplicationSupportDirectory()).path}/account_entrato.txt');
+
+  @override
+  Future<String> read() async {
+    try {
+      final file = await _file();
+      return await file.exists() ? (await file.readAsString()).trim() : '';
+    } catch (_) {
+      return '';
+    }
+  }
+
+  @override
+  Future<void> write(String uid) async {
+    try {
+      await (await _file()).writeAsString(uid);
+    } catch (_) {
+      // Not essential: without connection the app waits for it, as the first time
+    }
+  }
+}
+
+class MemoryAdmittedStore implements AdmittedStore {
+  String uid = '';
+
+  @override
+  Future<String> read() async => uid;
+
+  @override
+  Future<void> write(String value) async => uid = value;
+}
+
 /// The account part of the app: who is signed in and whether Firebase lets it in.
 /// Without a backend (Firebase not started, or in the tests) the account is not available.
 class AccountStore extends ChangeNotifier {
-  AccountStore(this._backend) {
+  AccountStore(this._backend, this._admitted) {
     _sub = _backend?.userChanges().listen(_onUser);
   }
 
   final AccountBackend? _backend;
+  final AdmittedStore _admitted;
+  static const _retryAfter = Duration(minutes: 1);
+  Timer? _retry; // let in without connection: the rules are asked again
   StreamSubscription<AccountUser?>? _sub;
 
   bool get available => _backend != null;
@@ -84,6 +128,10 @@ class AccountStore extends ChangeNotifier {
   void _onUser(AccountUser? u) {
     final changed = u?.uid != user?.uid || u?.verified != user?.verified;
     user = u;
+    if (changed) {
+      _retry?.cancel();
+      admission = Admission.none; // the answer was about the account of before
+    }
     if (u == null) {
       admission = Admission.none;
       notifyListeners();
@@ -94,21 +142,32 @@ class AccountStore extends ChangeNotifier {
     }
   }
 
-  /// Ask the rules whether this account is in (it is, once the e-mail is confirmed).
+  /// Ask the rules whether this account is in (it is, once the e-mail is confirmed). One already
+  /// let in on this phone gets in at once, also without connection, and is checked meanwhile.
   Future<void> checkAdmission() async {
     final u = user, backend = _backend;
     if (u == null || backend == null) return;
+    _retry?.cancel();
     if (!u.verified) {
       admission = Admission.none; // first the e-mail must be confirmed
       notifyListeners();
       return;
     }
-    admission = Admission.checking;
-    notifyListeners();
+    if (admission != Admission.admitted) {
+      admission = Admission.checking;
+      notifyListeners();
+    }
+    final known = await _admitted.read() == u.uid;
+    if (user?.uid != u.uid) return;
+    if (known && admission != Admission.admitted) {
+      admission = Admission.admitted;
+      notifyListeners();
+    }
     try {
       final ok = await backend.isAdmitted(u.uid);
       if (user?.uid != u.uid) return; // signed out or changed account meanwhile
       admission = ok ? Admission.admitted : Admission.notAdmitted;
+      if (ok != known) unawaited(_admitted.write(ok ? u.uid : ''));
       if (ok) {
         // Not needed to use the app: a failure here only waits for the next opening
         unawaited(backend.forgetEmail(u.uid).catchError((Object err) {
@@ -117,7 +176,12 @@ class AccountStore extends ChangeNotifier {
       }
     } catch (err) {
       debugPrint('Ammissione non controllata: $err');
-      if (user?.uid == u.uid) admission = Admission.error;
+      if (user?.uid != u.uid || _disposed) return;
+      if (known) {
+        _retry = Timer(_retryAfter, checkAdmission);
+      } else {
+        admission = Admission.error;
+      }
     }
     notifyListeners();
   }
@@ -146,10 +210,14 @@ class AccountStore extends ChangeNotifier {
           await hook();
         }
         await b.signOut();
+        await _admitted.write('');
       });
 
   /// "Elimina l'account": its data in Firebase and the account. Not undoable.
-  Future<void> deleteAccount() => _run((b) => b.deleteAccount());
+  Future<void> deleteAccount() => _run((b) async {
+        await b.deleteAccount();
+        await _admitted.write('');
+      });
 
   /// Signs in again before deleting the account, when Firebase asks for it.
   Future<void> reauthenticate({String? password}) => _run((b) => b.reauthenticate(password: password));
@@ -165,8 +233,12 @@ class AccountStore extends ChangeNotifier {
     return verified;
   }
 
+  bool _disposed = false;
+
   @override
   void dispose() {
+    _disposed = true;
+    _retry?.cancel();
     _sub?.cancel();
     super.dispose();
   }

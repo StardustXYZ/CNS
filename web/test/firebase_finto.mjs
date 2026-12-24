@@ -23,5 +23,10 @@ export const onSnapshot = (path, onData, onError) => { finto.watchers[path] = { 
 export const getDoc = async () => ({ exists: () => false, data: () => null });
 export const deleteDoc = (path) => answer(["delete", path]);
 export const updateDoc = (path, ...args) => answer(["update", path, ...args]);
+export const setDoc = (path, fields) => answer(["set", path, fields]);
+export const writeBatch = () => {
+    const paths = [];
+    return { set: (path) => paths.push(path), delete: (path) => paths.push(path), commit: () => answer(["batch", ...paths]) };
+};
 export const deleteField = () => null;
 export class FieldPath { constructor(...parts) { this.parts = parts; } }

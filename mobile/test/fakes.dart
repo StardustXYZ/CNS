@@ -117,12 +117,14 @@ class FakeDeezer implements DeezerApi {
   final searches = <String>[];
   final discographyCalls = <String>[];
   bool down = false;
+  String? failsAt; // the search of this name fails
   final slow = <String, Completer<void>>{}; // searches that answer only when completed
 
   @override
   Future<List<DeezerArtist>> searchArtists(String query, {int limit = 15}) async {
     searches.add(query);
     await slow[query]?.future;
+    if (query == failsAt) throw const DeezerError('Deezer non raggiungibile: controlla la connessione.');
     final q = normalize(query);
     return rankArtists(
         query, catalogue.where((a) => normalize(a.name).contains(q) || q.contains(normalize(a.name))).toList());
@@ -199,6 +201,7 @@ class FakeBackupBackend implements BackupBackend {
 
   final FakeArtistsBackend artists;
   final settings = <String, Map<String, dynamic>>{};
+  Completer<void>? ack; // Firestore offline: the answer does not come
   final restored = <(String, Map<String, dynamic>)>[];
 
   @override
@@ -211,11 +214,14 @@ class FakeBackupBackend implements BackupBackend {
       artists.put(uid, id, fields);
     }
     artists._changes.add(uid);
+    await ack?.future;
   }
 
   @override
-  Future<void> saveSettings(String uid, Map<String, dynamic> fields) async =>
-      settings[uid] = {...?settings[uid], ...fields};
+  Future<void> saveSettings(String uid, Map<String, dynamic> fields) async {
+    settings[uid] = {...?settings[uid], ...fields};
+    await ack?.future;
+  }
 }
 
 /// Firebase Messaging on a phone, in memory.
@@ -301,7 +307,7 @@ class FakePhones implements PhonesBackend {
 /// The whole app with fakes: account, artists, Deezer and the copy of the discographies.
 class TestApp {
   TestApp() {
-    account = AccountStore(accountBackend);
+    account = AccountStore(accountBackend, admitted);
     artists = ArtistStore(account, artistsBackend);
     discos = DiscographyStore(deezer, cache, now: () => clock);
     news = NewsStore(account, newsBackend, seen, now: () => clock);
@@ -311,6 +317,7 @@ class TestApp {
   }
 
   final accountBackend = FakeBackend();
+  final admitted = MemoryAdmittedStore();
   final artistsBackend = FakeArtistsBackend();
   final deezer = FakeDeezer();
   final cache = MemoryDiscoCache();

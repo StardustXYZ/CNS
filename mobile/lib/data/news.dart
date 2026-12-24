@@ -111,17 +111,6 @@ class MemorySeenStore implements SeenStore {
 String isoDay(DateTime d) =>
     '${d.year}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
 
-/// "esce oggi", "esce domani", "esce il 20/11/2026 (tra 5 giorni)".
-String daysLeftLabel(String iso, DateTime today) {
-  final todayIso = isoDay(today);
-  if (iso == todayIso) return 'esce oggi';
-  final days = DateTime.parse('${iso}T12:00:00').difference(DateTime.parse('${todayIso}T12:00:00')).inHours / 24;
-  final n = days.round();
-  if (n == 1) return 'esce domani';
-  final p = iso.split('-');
-  return 'esce il ${p[2]}/${p[1]}/${p[0]} (tra $n giorni)';
-}
-
 /// The account's Novità and In arrivo, kept up to date by Firestore while it is admitted.
 class NewsStore extends ChangeNotifier {
   NewsStore(this._account, this._backend, this._seen, {DateTime Function()? now}) : _now = now ?? DateTime.now {

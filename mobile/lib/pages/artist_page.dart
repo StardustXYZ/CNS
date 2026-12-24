@@ -41,6 +41,7 @@ class _ArtistPageState extends State<ArtistPage> {
   final _scroll = ScrollController();
   bool _prompted = false;
   bool _leaving = false;
+  Timer? _justMarked; // running for a moment after "Ascoltato" or "Salta"
 
   int get _now => widget.now?.call() ?? DateTime.now().millisecondsSinceEpoch;
 
@@ -54,11 +55,20 @@ class _ArtistPageState extends State<ArtistPage> {
 
   @override
   void dispose() {
+    _justMarked?.cancel();
     _saveNote(quiet: true);
     _scroll.dispose();
     _note.dispose();
     _noteFocus.dispose();
     super.dispose();
+  }
+
+  /// "Ascoltato" and "Salta": afterwards the same buttons are already about the next release, so a
+  /// tap too close is a double tap and does not count.
+  void _mark(SavedArtist a, Fatte marks) {
+    if (_justMarked?.isActive ?? false) return;
+    _justMarked = Timer(const Duration(milliseconds: 500), () {});
+    saveBookmark(context, a, marks);
   }
 
   void _saveNote({bool quiet = false}) {
@@ -454,13 +464,13 @@ class _ArtistPageState extends State<ArtistPage> {
               CnsButton(
                 'Ascoltato',
                 glyph: CnsGlyph.check,
-                onPressed: () => saveBookmark(context, a, mark(marks, g.key, listened, _now)),
+                onPressed: () => _mark(a, mark(marks, g.key, listened, _now)),
               ),
               CnsButton(
                 'Salta',
                 glyph: CnsGlyph.skip,
                 tone: ButtonTone.secondary,
-                onPressed: () => saveBookmark(context, a, mark(marks, g.key, skipped, _now)),
+                onPressed: () => _mark(a, mark(marks, g.key, skipped, _now)),
               ),
             ),
           ],

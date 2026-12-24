@@ -157,6 +157,30 @@ void main() {
     expect(find.text('Aggiunti 2 artisti a Recuperando.'), findsOneWidget);
   });
 
+  testWidgets('importa da un elenco: se Deezer si ferma a metà restano i nomi trovati e quelli da cercare', (tester) async {
+    final app = await openApp(tester, before: (app) => app.deezer.failsAt = 'Eminem');
+    await tester.tap(find.text('Importa da Deezer'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Elenco di nomi'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField), 'Amy Lee\nEminem\nAva Max');
+    await tester.tap(find.text('Cerca su Deezer'));
+    await tester.pumpAndSettle(const Duration(milliseconds: 300));
+    expect(find.text('Trovato 1 artista nuovo'), findsOneWidget);
+    expect(find.textContaining('Deezer ha smesso di rispondere: restano 2 nomi da cercare.'), findsOneWidget);
+
+    await tester.tap(find.text('Aggiungi 1 artista'));
+    await tester.pumpAndSettle();
+    expect(app.artistsBackend.saved('capo', '15741'), isNotNull);
+    expect(tester.widget<TextField>(find.byType(TextField)).controller!.text, 'Eminem\nAva Max'); // ready to go on
+
+    app.deezer.failsAt = null;
+    await tester.tap(find.text('Cerca su Deezer'));
+    await tester.pumpAndSettle(const Duration(milliseconds: 300));
+    expect(find.text('Trovati 2 artisti nuovi'), findsOneWidget);
+    expect(find.textContaining('ha smesso di rispondere'), findsNothing);
+  });
+
   testWidgets('importa da un profilo privato: il messaggio spiega cosa fare', (tester) async {
     await openApp(tester);
     await tester.tap(find.text('Importa da Deezer'));

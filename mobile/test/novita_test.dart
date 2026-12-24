@@ -60,14 +60,6 @@ class FakeBridge implements WidgetBridge {
 
 void main() {
   group('i testi', () {
-    test('quanto manca a un’uscita annunciata', () {
-      final today = DateTime(2026, 11, 15, 16);
-      expect(daysLeftLabel('2026-11-15', today), 'esce oggi');
-      expect(daysLeftLabel('2026-11-16', today), 'esce domani');
-      expect(daysLeftLabel('2026-11-20', today), 'esce il 20/11/2026 (tra 5 giorni)');
-      expect(daysLeftLabel('2027-04-01', today), 'esce il 01/04/2027 (tra 137 giorni)'); // across the time change
-    });
-
     test('il widget "Ultime uscite": le ultime tre', () {
       final when = DateTime(2026, 11, 15);
       expect(novitaRows(const [])['novita_testo'], 'Nessuna novità per ora.');

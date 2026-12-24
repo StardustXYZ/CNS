@@ -64,8 +64,6 @@ void main() {
     });
 
     test('date, link di Spotify e dati di Deezer', () {
-      expect(dateLabel('2026-11-06'), '06/11/2026');
-      expect(dateLabel(''), 'data sconosciuta');
       expect(spotifySearchUrl('K/DA', 'MORE'), 'https://open.spotify.com/search/K%2FDA%20MORE');
       final r = Release.fromApi({
         'id': 5,
@@ -224,7 +222,16 @@ void main() {
       expect(fatte, isEmpty);
       (canzoni, fatte) = toggleSong(canzoni, fatte, 'album|x', 'b', songs, 4);
       expect(canzoni, isEmpty); // nessuna spunta: l'uscita sparisce dalla mappa
-      expect(canzoniToJson(canzoniFromJson({'album|y': {'s': 5, 'rotto': 'x'}, 'z': 3})), {'album|y': {'s': 5}});
+      expect(canzoniFromJson({'album|y': {'s': 5, 'rotto': 'x'}, 'z': 3}), {'album|y': {'s': 5}});
+    });
+
+    test('un album segnato intero resta ascoltato se si toglie la spunta messa per sbaglio a una canzone', () {
+      const songs = ['a', 'b'];
+      const album = {'album|x': Mark(listened, 1)};
+      var (canzoni, fatte) = toggleSong({}, album, 'album|x', 'a', songs, 2);
+      (canzoni, fatte) = toggleSong(canzoni, fatte, 'album|x', 'a', songs, 3);
+      expect(canzoni, isEmpty);
+      expect(fatte['album|x']?.state, listened);
     });
 
     test('una saltata resta saltata anche spuntando una canzone', () {

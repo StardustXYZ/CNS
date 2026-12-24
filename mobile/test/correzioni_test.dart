@@ -4,6 +4,7 @@ import 'package:cns/data/copia.dart';
 import 'package:cns/data/news.dart';
 import 'package:cns/home.dart';
 import 'package:cns/pages/artist_page.dart';
+import 'package:cns/widgets/controls.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -123,6 +124,65 @@ void main() {
     expect(app.artists.all, isEmpty);
     expect(find.byType(ArtistPage), findsNothing);
     expect(find.text('Amy Lee tolto dalle liste.'), findsOneWidget);
+  });
+
+  testWidgets('due tocchi veloci su «Ascoltato» segnano una sola uscita', (tester) async {
+    final app = await open(
+      tester,
+      before: (app) {
+        app.artistsBackend.put('capo', '15741', {'nome': 'Amy Lee', 'lista': 'recuperando'});
+        app.deezer.discographies['15741'] = [
+          for (final (i, title) in ['Uno', 'Due', 'Tre'].indexed) release(title, '202$i-01-01'),
+        ];
+      },
+    );
+    await tester.tap(menu('Recuperando'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Amy Lee'));
+    await tester.pumpAndSettle();
+    Future<void> tap(String label) async {
+      await tester.tap(find.widgetWithText(CnsButton, label));
+      await tester.pump(const Duration(milliseconds: 100));
+    }
+
+    int marked() => app.artistsBackend.saved('capo', '15741')!.fatte.length;
+    await tap('Ascoltato');
+    await tap('Ascoltato');
+    await tap('Salta');
+    expect(marked(), 1);
+    await tester.pump(const Duration(milliseconds: 500));
+    await tap('Ascoltato');
+    expect(marked(), 2);
+  });
+
+  testWidgets('senza rete «Ripristina» dice che si salverà dopo', (tester) async {
+    final ack = Completer<void>();
+    final app = await open(
+      tester,
+      before: (app) {
+        app.backupBackend.ack = ack;
+        app.files.toPick =
+            '{"formato":"cns-copia","versione":1,"artisti":[{"id":"1","nome":"Alfa","lista":"archivio"}],'
+            '"impostazioni":{"ntfy":"cns-prova"}}';
+      },
+    );
+    await tester.tap(menu('Impostazioni'));
+    await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(find.text('Ripristina'), 300, scrollable: find.byType(Scrollable).last);
+    await tester.tap(find.text('Ripristina'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(FilledButton, 'Ripristina'));
+    await tester.pump(const Duration(seconds: 1));
+    const waiting = 'Sei senza connessione: si salva da solo quando torna la rete.';
+    expect(find.text(waiting), findsNothing);
+    // All of the copy is with Firestore, that keeps it: the topic does not wait for the artists
+    expect(app.backupBackend.settings['capo'], {'ntfy': 'cns-prova'});
+    await tester.pump(const Duration(seconds: 4));
+    expect(find.text(waiting), findsOneWidget);
+    ack.complete();
+    await tester.pumpAndSettle();
+    expect(find.text('Ripristinato 1 artista ✓'), findsOneWidget);
+    expect(find.text(waiting), findsNothing);
   });
 
   test('un campo rovinato nella copia si lascia fuori, l’artista resta', () {

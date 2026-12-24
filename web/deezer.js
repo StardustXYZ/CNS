@@ -34,6 +34,9 @@ export function artistIdFromLink(text) {
     return match ? match[1] : null;
 }
 
+/** The share links of the Deezer app: where they lead can be read by the Android app, not by a web page (no CORS). */
+export const isShortLink = (text) => /(link\.deezer\.com|deezer\.page\.link)\//i.test(text);
+
 /** Results in the best order: the exact name with the most fans first (Deezer does not
  * always put the right artist first: "Amy Lee" the singer is fifth), then Deezer's order. */
 export function rankArtists(query, artists) {
