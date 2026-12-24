@@ -458,6 +458,52 @@ async def check_announcements(db: DocumentStore, itunes: ReleaseSource, artist: 
     return fields
 
 
+async def read_artist(db: DocumentStore, deezer: DiscographySource, artist: FollowedArtist, now: datetime,
+                      ) -> tuple[dict | None, datetime, list[DeezerRelease]]:
+    """What was already seen of the artist, when its name was checked and its discography. Gives
+    ``artist`` its official name."""
+    seen = await db.get(f"visti/{artist.id}")
+    # Only trust the backend's dated copy, never a name from a user's backup.
+    verified = (seen or {}).get("nome_verificato")
+    if isinstance(verified, datetime) and now - verified < timedelta(days=30) and seen.get("nome"):
+        artist.name = seen["nome"]
+    else:
+        official = await deezer.get_artist(int(artist.id))
+        if official.id != int(artist.id) or not official.name.strip():
+            raise DeezerError("Artista non riconosciuto")
+        artist.name = official.name.strip()
+        verified = now
+    return seen, verified, await deezer.artist_releases(int(artist.id))
+
+
+async def check_previews(db: DocumentStore, itunes: ReleaseSource, previews: list, now: datetime, report: Report,
+                         saved: dict[str, dict[str, dict]], admitted: Callable[[str], Awaitable[bool]],
+                         pending_seen: dict[str, dict], start: float) -> None:
+    """The pre-orders on iTunes of the artists just read (``previews``: artist, releases, what was
+    seen); the iTunes fields to keep go into ``pending_seen``."""
+    # Oldest attempt first, including artists checked only on alternate Deezer runs.
+    previews.sort(key=lambda item: (item[2] or {}).get("itunes_turno", now - timedelta(days=36500)))
+    for index, (artist, releases, seen) in enumerate(previews):
+        left = start + ITUNES_UNTIL - monotonic()
+        if left <= 0:
+            report.previews_postponed = len(previews) - index
+            break
+        state = pending_seen[artist.id]
+        try:
+            async with asyncio.timeout(min(left, 100)):
+                fields = await check_announcements(db, itunes, artist, releases, seen, now, saved, report, admitted)
+        except TimeoutError:
+            report.previews_postponed += 1
+            if left < 100 and index:
+                # The last artist got only the tail of the budget. Start with it next time.
+                continue
+        else:
+            for key in itunes_fields(state):
+                del state[key]
+            state.update(fields)
+        state["itunes_turno"] = now
+
+
 async def check_artists(db: DocumentStore, deezer: DiscographySource, itunes: ReleaseSource | None,
                         artists: dict[str, FollowedArtist], now: datetime, report: Report,
                         saved_announcements: dict[str, dict[str, dict]],
@@ -483,18 +529,7 @@ async def check_artists(db: DocumentStore, deezer: DiscographySource, itunes: Re
             break
         try:
             async with asyncio.timeout(min(left, 90)):
-                seen = await db.get(f"visti/{artist.id}")
-                # Only trust the backend's dated copy, never a name from a user's backup.
-                verified = (seen or {}).get("nome_verificato")
-                if isinstance(verified, datetime) and now - verified < timedelta(days=30) and seen.get("nome"):
-                    artist.name = seen["nome"]
-                else:
-                    official = await deezer.get_artist(int(artist.id))
-                    if official.id != int(artist.id) or not official.name.strip():
-                        raise DeezerError("Artista non riconosciuto")
-                    artist.name = official.name.strip()
-                    verified = now
-                releases = await deezer.artist_releases(int(artist.id))
+                seen, verified, releases = await read_artist(db, deezer, artist, now)
         except TimeoutError:
             if left < 90 and index:
                 report.postponed = len(active) - index
@@ -524,28 +559,8 @@ async def check_artists(db: DocumentStore, deezer: DiscographySource, itunes: Re
             previews.append((artist, releases, seen))
     if 0 < report.postponed < len(active):
         report.cursor = active[-report.postponed - 1].id
-
-    # Oldest attempt first, including artists checked only on alternate Deezer runs.
-    previews.sort(key=lambda item: (item[2] or {}).get("itunes_turno", now - timedelta(days=36500)))
-    for index, (artist, releases, seen) in enumerate(previews):
-        left = start + ITUNES_UNTIL - monotonic()
-        if left <= 0:
-            report.previews_postponed = len(previews) - index
-            break
-        state = pending_seen[artist.id]
-        try:
-            async with asyncio.timeout(min(left, 100)):
-                fields = await check_announcements(db, itunes, artist, releases, seen, now, saved_announcements, report, admitted)
-        except TimeoutError:
-            report.previews_postponed += 1
-            if left < 100 and index:
-                # The last artist got only the tail of the budget. Start with it next time.
-                continue
-        else:
-            for key in itunes_fields(state):
-                del state[key]
-            state.update(fields)
-        state["itunes_turno"] = now
+    if itunes:
+        await check_previews(db, itunes, previews, now, report, saved_announcements, admitted, pending_seen, start)
     return per_user, pending_seen, recipients
 
 
