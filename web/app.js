@@ -11,7 +11,7 @@ import { openDetails } from "./comuni.js";
 import { currentView, render, route } from "./naviga.js";
 import { accountAction, followAccount } from "./account.js";
 import { clearNovita } from "./novita.js";
-import { scheduleSearch } from "./cerca.js";
+import { resetSearch, scheduleSearch } from "./cerca.js";
 import { alertAction, artistAction, saveNote } from "./artista.js";
 import { discographyAction, releaseMenu } from "./uscite.js";
 import { compareAction } from "./apparizioni.js";
@@ -27,8 +27,7 @@ window.addEventListener("hashchange", () => {
     shared.infoMessage = "";
     const { path, params } = route();
     if (path === "/cerca" && params.get("q") === null && document.activeElement?.id !== "search") {
-        // A new search starts empty
-        Object.assign(search, { query: "", state: "idle", results: [], error: "" });
+        resetSearch(); // a new search starts empty
     }
     render();
     window.scrollTo(0, 0);

@@ -5,7 +5,7 @@ import { hiddenGroups, queueOf, SKIPPED, visibleGroups } from "./segnalibro.js";
 import { cover, esc, icon, kindTag, pageStatus, sheet, shortDate, yearOf } from "./ui.js";
 import { discographies, discographyView } from "./stato.js";
 import { dateTime, fold, isoDay, plural, savedArtist, todayIso } from "./comuni.js";
-import { currentView, render, route } from "./naviga.js";
+import { currentView, render, shownArtist } from "./naviga.js";
 import { artistQueue, kindsOf, marksOf } from "./recupero.js";
 
 const DISCOGRAPHY_FRESH_HOURS = 6; // a discography saved on the phone is asked again to Deezer after this
@@ -49,8 +49,7 @@ export function ensureDiscography(id, force = false) {
         Object.assign(entry, { state: entry.releases.length ? "ok" : "error", error: err.message, loading: false, failedAt: Date.now() });
     }).finally(() => {
         // Redraw where this discography is shown: its artist page, or the Recuperando list (progress)
-        const view = currentView().key;
-        if (view === "recuperando" || (view === "artista" && decodeURIComponent(route().path.slice("/artista/".length)) === id)) render();
+        if (currentView().key === "recuperando" || shownArtist() === id) render();
     });
     return entry;
 }

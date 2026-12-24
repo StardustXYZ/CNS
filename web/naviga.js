@@ -22,6 +22,12 @@ export function route() {
     return { path, params: new URLSearchParams(query || "") };
 }
 
+/** The Deezer code of the artist whose page is open, "" elsewhere. */
+export function shownArtist() {
+    const { path } = route();
+    return path.startsWith("/artista/") ? path.slice("/artista/".length) : "";
+}
+
 /** The page to draw: a menu page, the search or an artist. ``tab`` is the menu entry to highlight. */
 export function currentView() {
     const { path, params } = route();
@@ -30,7 +36,7 @@ export function currentView() {
         return { key: "cerca", tab: lista, label: "Aggiungi un artista", render: () => pageSearch(lista) };
     }
     if (path.startsWith("/artista/")) {
-        const id = decodeURIComponent(path.slice("/artista/".length));
+        const id = shownArtist();
         const a = savedArtist(id);
         const tab = a?.lista === "recuperando" ? "recuperando" : "controllare";
         return { key: "artista", tab, label: a?.nome || "Artista", render: () => pageArtist(id) };

@@ -14,6 +14,10 @@ export function pageArtist(id) {
     const a = savedArtist(id);
     if (!a) {
         if (shared.artists.state === "loading") return pageStatus({ title: "Carico l’artista", detail: "Un momento.", disc: "spin" });
+        if (shared.artists.state === "error") {
+            return pageStatus({ title: "Non riesco a leggere le liste", detail: shared.artists.error, disc: "red",
+                actions: `<button class="btn" data-action="reload">${icon("retry")}Riprova</button>` });
+        }
         return pageStatus({ title: "Artista non trovato", detail: "Non è nelle tue liste.", disc: "grey",
             actions: `<a class="btn" href="#/">Torna a Controllare</a>` });
     }
@@ -76,8 +80,10 @@ export async function artistAction(button) {
                 text: "Perdi la nota e il segnalibro di questo artista, anche nell’app Android." }))) return;
             if (account.user?.uid !== uid) return;
             const back = LISTS[a?.lista]?.path || "/";
-            await removeArtist(uid, id);
+            // Without connection the answer comes only when the phone is online again: the page does not wait for it
+            const removed = removeArtist(uid, id);
             location.hash = `#${back}`;
+            await removed;
         }
     } catch (err) {
         shared.actionError = explainError(err);

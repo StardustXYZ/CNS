@@ -33,12 +33,23 @@ export function searchResults(lista) {
     }).join("");
 }
 
-export function scheduleSearch() {
+/** The answers still on their way are for a text that is not in the box any more. */
+function forgetAnswers() {
     clearTimeout(search.timer);
+    search.seq += 1;
+}
+
+/** An empty search box, as when the page opens. */
+export function resetSearch() {
+    forgetAnswers();
+    Object.assign(search, { query: "", state: "idle", results: [], error: "" });
+}
+
+export function scheduleSearch() {
+    forgetAnswers();
     const query = search.query.trim();
     if (!query) {
-        search.state = "idle";
-        search.results = [];
+        resetSearch();
         render();
         return;
     }

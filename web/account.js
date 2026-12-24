@@ -3,7 +3,7 @@ import {
     deleteAccount, explainError, forgetEmail, signIn, signOutUser, watchAnteprime, watchArtists, watchDocument, watchNovita,
 } from "./firebase.js";
 import { ask, esc, icon, pageStatus, photo, vinyl } from "./ui.js";
-import { account, shared } from "./stato.js";
+import { account, backupStatus, shared } from "./stato.js";
 import { currentView, render } from "./naviga.js";
 import { markNovitaSeen } from "./novita.js";
 
@@ -39,6 +39,7 @@ export function followAccount() {
     const uid = account.user?.uid;
     if (uid !== shared.ntfyTest.uid) {
         shared.ntfyDraft = null;
+        Object.assign(backupStatus, { ok: true, message: "" }); // it was about the other account
         shared.ntfyTest = { uid, state: "", message: "" };
         const box = document.getElementById("ntfy-topic");
         if (box) {

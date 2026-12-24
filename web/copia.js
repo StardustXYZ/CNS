@@ -12,6 +12,19 @@ const LISTS = ["controllare", "recuperando", "archivio"];
 // "compare": what was decided about the songs of "Compare in"; "canzoni": the songs ticked one by one in the Android app (free order of Recuperando)
 const ARTIST_FIELDS = ["nome", "foto", "link", "fan", "lista", "nota", "fatte", "canzoni", "compare", "tipi_recupero", "tipi_avviso", "auto_sposta", "fine_tenuta"];
 
+const isMap = (v) => Boolean(v) && typeof v === "object" && !Array.isArray(v) && Object.keys(v).length <= 2000;
+const isShortList = (v) => Array.isArray(v) && v.length <= 10;
+const isAddress = (v) => Boolean(safeUrl(v)) && v.length <= 500; // only web addresses
+const isBoolean = (v) => typeof v === "boolean";
+const CHECKS = {
+    foto: isAddress, link: isAddress, fan: Number.isFinite, fatte: isMap, canzoni: isMap, compare: isMap,
+    tipi_recupero: isShortList, tipi_avviso: isShortList, auto_sposta: isBoolean, fine_tenuta: isBoolean,
+};
+
+/** Whether the rules of Firestore accept this field: one of the wrong kind would make them refuse
+ * the whole restore, so it is left out (the same check as mobile/lib/data/copia.dart). */
+const valid = (key, value) => (CHECKS[key] ? CHECKS[key](value) : value !== undefined);
+
 /** Firestore's dates (Timestamp) as ISO text, everything else as it is. */
 function plain(value) {
     if (value && typeof value.toDate === "function") return value.toDate().toISOString();
@@ -58,11 +71,8 @@ export function parseBackup(text) {
     for (const raw of data.artisti) {
         const id = String(raw?.id ?? "");
         if (!/^[0-9]{1,20}$/.test(id) || typeof raw.nome !== "string" || !raw.nome.trim() || !LISTS.includes(raw.lista)) continue;
-        const fields = Object.fromEntries(ARTIST_FIELDS.filter((k) => raw[k] !== undefined).map((k) => [k, raw[k]]));
+        const fields = Object.fromEntries(ARTIST_FIELDS.filter((k) => valid(k, raw[k])).map((k) => [k, raw[k]]));
         fields.nome = fields.nome.slice(0, 200);
-        for (const key of ["foto", "link"]) {
-            if (key in fields && !safeUrl(fields[key])) delete fields[key];  // not a web address: left out
-        }
         if (typeof fields.nota !== "string") fields.nota = "";
         fields.nota = fields.nota.slice(0, 500);
         artists.push({ id, ...fields });

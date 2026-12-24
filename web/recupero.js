@@ -45,9 +45,11 @@ export function bookmarkSection(a) {
     } else if (!queue.total) {
         body = `<p class="muted">Nessuna uscita da recuperare con i tipi scelti qui sotto.</p>${undo}`;
     } else if (queue.finished) {
+        const heard = queue.skipped ? `Ascoltate ${queue.listened}, saltate ${queue.skipped}.`
+            : queue.total === 1 ? "Hai ascoltato l’unica uscita scelta." : `Hai ascoltato tutte e ${queue.total} le uscite scelte.`;
         body = a.fine_tenuta
             ? `<h2>Discografia finita</h2><p class="muted">Resta in Recuperando: le uscite nuove compariranno qui.</p>${undo}`
-            : `<h2>Discografia finita</h2><p class="muted">Hai ascoltato tutte e ${p.total} le uscite scelte. Cosa ne facciamo?</p>
+            : `<h2>Discografia finita</h2><p class="muted">${heard} Cosa ne facciamo?</p>
                 <button class="btn primary" data-action="bm-end" data-id="${id}" data-choice="controllare">Sposta in Controllare</button>
                 <div class="pair"><button class="btn" data-action="bm-end" data-id="${id}" data-choice="tieni">Tieni qui</button>
                 <button class="btn" data-action="bm-end" data-id="${id}" data-choice="archivio">Archivia</button></div>${undo}`;

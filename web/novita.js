@@ -73,7 +73,9 @@ export function unseenNovita() {
 }
 
 export function markNovitaSeen() {
-    try { localStorage.setItem(NOVITA_SEEN_KEY, String(Date.now())); } catch { /* private mode */ }
+    // The phone's clock may be behind GitHub's: everything on the page counts as seen anyway
+    const last = Math.max(Date.now(), ...shared.novita.list.map((n) => n.notificata?.toMillis?.() || 0));
+    try { localStorage.setItem(NOVITA_SEEN_KEY, String(last)); } catch { /* private mode */ }
 }
 
 export async function clearNovita() {
@@ -84,10 +86,11 @@ export async function clearNovita() {
         text: ids.length === 1 ? "Cancello l’unica uscita nuova, anche nell’app Android. Resta nella discografia dell’artista."
             : `Cancello tutte le ${ids.length} uscite nuove, anche nell’app Android. Restano nelle discografie degli artisti.` }))) return;
     if (account.user?.uid !== uid) return;
+    shared.actionError = "";
     try {
         await removeNovita(uid, ids);
     } catch (err) {
-        shared.novita.error = explainError(err);
+        shared.actionError = explainError(err);
         render();
     }
 }

@@ -90,3 +90,10 @@ test("al ripristino i link e le foto che non sono indirizzi web vengono tolti", 
     assert.equal(artists[1].foto, "https://cdn/lol.jpg");
     assert.equal(artists[1].link, "https://www.deezer.com/artist/7402526");
 });
+
+test("un campo rovinato nella copia si lascia fuori, l’artista resta", () => {
+    const broken = { id: "1", nome: "Alfa", lista: "archivio", fan: "molti", foto: 5, link: "javascript:x", fatte: [1], canzoni: "no",
+        compare: 3, tipi_recupero: "album", tipi_avviso: ["single"], auto_sposta: "si", fine_tenuta: true };
+    const { artists } = parseBackup(JSON.stringify({ formato: "cns-copia", versione: 1, artisti: [broken] }));
+    assert.deepEqual(artists, [{ id: "1", nome: "Alfa", lista: "archivio", nota: "", tipi_avviso: ["single"], fine_tenuta: true }]);
+});

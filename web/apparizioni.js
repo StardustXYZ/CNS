@@ -6,7 +6,7 @@ import { choose, forget, MINE, NOT_MINE, songsOf, splitSongs, toggleHeard } from
 import { cover, esc, icon, sheet, shortDate, yearOf } from "./ui.js";
 import { account, shared } from "./stato.js";
 import { fold, plural, savedArtist } from "./comuni.js";
-import { currentView, render, route } from "./naviga.js";
+import { render, shownArtist } from "./naviga.js";
 
 const FIRST = 8; // songs in view, the others under "Mostra le altre"
 const FRESH_MS = 30 * 60 * 1000; // GitHub writes once a night
@@ -22,7 +22,7 @@ function ensureCompareIn(id, force = false) {
     }).catch(() => {
         if (entry.state !== "ok") entry.state = "error";
     }).finally(() => {
-        if (currentView().key === "artista" && decodeURIComponent(route().path.slice("/artista/".length)) === id) render();
+        if (shownArtist() === id) render();
     });
     return entry;
 }
