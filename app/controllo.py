@@ -71,7 +71,8 @@ MAX_SINGLE_NOTIFICATIONS = 3  # more new releases for one person become one noti
 CHANNEL_NTFY, CHANNEL_PHONES = "ntfy", "telefoni"  # where a release is told; a retry skips the ones that worked
 MAX_ATTEMPTS = 3  # a notification that fails is tried again in the next runs, up to this many in all
 TOPIC_PATTERN = re.compile(r"^[A-Za-z0-9_-]{1,64}$")
-SWEEP_HOURS = (1, 2, 3)  # the night run (cron at minute 17 every 3 hours, UTC) also looks for leftovers
+SWEEP_PATH = "config/pulizia"  # when the leftovers of deleted accounts were last looked for
+SWEEP_AFTER = timedelta(hours=20)  # once a day, whenever GitHub starts the run (often hours late)
 
 
 @dataclass
@@ -676,13 +677,19 @@ async def remove_deleted_accounts(db: DocumentStore, directory: AccountDirectory
     return accounts
 
 
+async def sweep_due(db: DocumentStore, now: datetime) -> bool:
+    """Whether this run also looks for the leftovers of deleted accounts."""
+    last = (await db.get(SWEEP_PATH) or {}).get("fatta")
+    return not isinstance(last, datetime) or now - last >= SWEEP_AFTER
+
+
 async def run_check(db: DocumentStore, deezer: DiscographySource, now: datetime,
                     sender_for: Callable[[str], NotificationSender], itunes: ReleaseSource | None = None,
                     push: PushSender | None = None, directory: AccountDirectory | None = None,
-                    sweep: bool = False, *, started: float | None = None) -> list[str]:
+                    sweep: bool | None = False, *, started: float | None = None) -> list[str]:
     """One run: read, compare, tell; returns the lines of the report (numbers only).
     With ``directory`` (the accounts of Firebase) the people whose account no longer exists
-    are skipped and the documents already read of theirs deleted first. With ``sweep`` (once a
+    are skipped and the documents already read of theirs deleted first. With ``sweep`` (None: once a
     day: it reads every Novità, and the free plan of Firestore has 50,000 reads a day) also
     their Novità, settings and anything else left under ``utenti``."""
     start = monotonic() if started is None else started
@@ -695,6 +702,8 @@ async def run_check(db: DocumentStore, deezer: DiscographySource, now: datetime,
     announcement_docs = await db.collection_group("anteprime") if itunes else []
     phone_docs = await db.collection_group("telefoni")
     others = []
+    if sweep is None:
+        sweep = await sweep_due(db, now)
     if sweep:
         others = [d for name in ("novita", "utenti") for d in await db.collection_group(name)]
         if not itunes:
@@ -703,6 +712,8 @@ async def run_check(db: DocumentStore, deezer: DiscographySource, now: datetime,
     accounts = await remove_deleted_accounts(db, directory, everything, report)
     if accounts is None:
         return paused
+    if sweep:
+        await db.set(SWEEP_PATH, {"fatta": now})
     keep = lambda docs: [d for d in docs if owner_of(d[0]) in accounts]  # noqa: E731
     artist_docs, announcement_docs, phone_docs = keep(artist_docs), keep(announcement_docs), keep(phone_docs)
     artists = group_artists(artist_docs)
@@ -808,9 +819,8 @@ async def run() -> tuple[str, bool]:
         auth_client = AuthClient(project, auth_token) if auth_token else contextlib.nullcontext()
         async with (FirestoreClient.from_settings() as db, DeezerClient() as deezer, ItunesClient() as itunes,
                     fcm_client as fcm, auth_client as directory):
-            sweep = now.hour in SWEEP_HOURS
             async with asyncio.timeout(max(0, started + 840 - monotonic())):
-                lines = await run_check(db, deezer, now, ntfy_sender, itunes, fcm, directory, sweep, started=started)
+                lines = await run_check(db, deezer, now, ntfy_sender, itunes, fcm, directory, None, started=started)
                 ok = lines[0] != ACCOUNTS_UNREAD  # nobody was told: the run must show as failed
         lines.append(f"Durata: {time.perf_counter() - start:.1f} secondi.")
     except TimeoutError:

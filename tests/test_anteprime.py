@@ -9,7 +9,7 @@ from zoneinfo import ZoneInfo
 
 import pytest
 
-from app.controllo import MAX_ATTEMPTS, FollowedArtist, run_check, seen_state
+from app.controllo import MAX_ATTEMPTS, FollowedArtist, run_check, seen_state, sweep_due
 from app.services.accounts import AccountsError
 from tests.conftest import VerifiedAccounts
 from app.services.deezer import DeezerArtist, DeezerRelease
@@ -500,3 +500,29 @@ async def test_slow_reminder_queue_still_leaves_time_for_releases(monkeypatch):
     assert s.docs["utenti/vincenzo/anteprime/950"]["promemoria"] is None
     assert "| Annunci e promemoria rimandati | 1 |" in lines
     assert "3" in s.docs[f"visti/{AVA}"]["ids"]
+
+async def test_the_sweep_is_done_once_a_day_whatever_the_hour_of_the_runs():
+    # GitHub starts the runs hours late or skips them: on 20/12/2026 none began between 1 and 4
+    s = store()
+    assert await sweep_due(s, NOW)  # never done
+    await run(s, FakeItunes(NEW_ALBUM), sweep=True)
+    assert not await sweep_due(s, NOW + timedelta(hours=9))
+    assert await sweep_due(s, NOW + timedelta(hours=21))
+
+
+async def test_the_scheduled_run_sweeps_only_when_a_day_has_passed():
+    s = with_another_person()
+    s.docs["config/pulizia"] = {"fatta": NOW - timedelta(hours=9)}
+    await run(s, FakeItunes(NEW_ALBUM), directory=FakeDirectory({"vincenzo": True}), sweep=None)
+    assert "utenti/ex/novita/1" in s.docs
+    s = with_another_person()
+    s.docs["config/pulizia"] = {"fatta": NOW - timedelta(hours=21)}
+    await run(s, FakeItunes(NEW_ALBUM), directory=FakeDirectory({"vincenzo": True}), sweep=None)
+    assert not any(p.startswith("utenti/ex") for p in s.docs)
+    assert s.docs["config/pulizia"] == {"fatta": NOW}
+
+
+async def test_a_run_without_the_list_of_accounts_leaves_the_sweep_to_the_next():
+    s = store()
+    await run(s, FakeItunes(NEW_ALBUM), directory=FakeDirectory({}), sweep=True)
+    assert await sweep_due(s, NOW)
