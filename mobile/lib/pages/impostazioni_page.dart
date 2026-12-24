@@ -214,7 +214,7 @@ class _BackupCardState extends State<BackupCard> {
 
   Future<String?> _save(BackupService service) async {
     final count = await _working(service.save);
-    return count == null ? null : 'Copia salvata: $count artisti ✓';
+    return count == null ? null : 'Copia salvata: ${_artists(count)} ✓';
   }
 
   Future<String?> _restore(BackupService service) async {
@@ -222,8 +222,11 @@ class _BackupCardState extends State<BackupCard> {
     if (backup == null || !mounted) return null;
     if (!await _confirm(backup)) return null;
     await _working(() => service.restore(backup));
-    return 'Ripristinati ${backup.artists.length} artisti ✓';
+    final n = backup.artists.length;
+    return '${n == 1 ? 'Ripristinato' : 'Ripristinati'} ${_artists(n)} ✓';
   }
+
+  static String _artists(int n) => n == 1 ? '1 artista' : '$n artisti';
 
   Future<bool> _confirm(ParsedBackup backup) async {
     final n = backup.artists.length;
@@ -236,7 +239,7 @@ class _BackupCardState extends State<BackupCard> {
       context,
       title: 'Ripristinare la copia?',
       message:
-          'Ripristino ${n == 1 ? '1 artista' : '$n artisti'} dalla copia${backupDay(backup.saved, DateTime.now())}.$skipped '
+          'Ripristino ${_artists(n)} dalla copia${backupDay(backup.saved, DateTime.now())}.$skipped '
           'Quelli con lo stesso codice vengono sostituiti, gli altri restano.',
       confirm: 'Ripristina',
     );

@@ -15,6 +15,23 @@ const _artistFields = [
   'nome', 'foto', 'link', 'fan', 'lista', 'nota', 'fatte', 'canzoni', 'compare', //
   'tipi_recupero', 'tipi_avviso', 'auto_sposta', 'fine_tenuta',
 ];
+
+/// Whether the rules of Firestore accept this field: one of the wrong kind would make them refuse
+/// the whole restore, so it is left out (the same check as web/copia.js).
+bool _valid(String key, Object? value) => switch (key) {
+      'foto' || 'link' => value is String && value.length <= 500 && _isWeb(value),
+      'fan' => value is num,
+      'fatte' || 'canzoni' || 'compare' => value is Map && value.length <= 2000,
+      'tipi_recupero' || 'tipi_avviso' => value is List && value.length <= 10,
+      'auto_sposta' || 'fine_tenuta' => value is bool,
+      _ => value != null,
+    };
+
+bool _isWeb(String url) {
+  final uri = Uri.tryParse(url);
+  return uri != null && uri.hasAuthority && (uri.scheme == 'https' || uri.scheme == 'http');
+}
+
 final _topic = RegExp(r'^[A-Za-z0-9_-]{0,64}$');
 
 /// A problem with the file, with words for the user (the same as the web app).
@@ -100,7 +117,7 @@ ParsedBackup parseBackup(String text) {
     }
     final fields = <String, dynamic>{
       for (final k in _artistFields)
-        if (item.containsKey(k) && item[k] != null) k: item[k],
+        if (_valid(k, item[k])) k: item[k],
     };
     fields['nome'] = nome.length > 200 ? nome.substring(0, 200) : nome;
     final nota = fields['nota'] is String ? fields['nota'] as String : '';

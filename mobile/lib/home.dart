@@ -28,6 +28,7 @@ class HomeShell extends StatefulWidget {
 class HomeShellState extends State<HomeShell> {
   final _pager = PageController();
   int _current = 0;
+  int? _target; // the page the menu is moving to: the ones crossed on the way are not opened
   NotificationStore? _notifications;
   StreamSubscription<String>? _messages;
   Timer? _timer;
@@ -37,6 +38,10 @@ class HomeShellState extends State<HomeShell> {
   void didChangeDependencies() {
     super.didChangeDependencies();
     final store = NotificationScope.of(context);
+    // A widget opened the app before the lists arrived: its artist can be opened now
+    if (widgetLink.value != null && ArtistsScope.of(context).state != LoadState.loading) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => _openLink());
+    }
     if (_notifications == store) return;
     _messages?.cancel();
     _notifications = store;
@@ -85,6 +90,8 @@ class HomeShellState extends State<HomeShell> {
   void _openLink() {
     final uri = widgetLink.value;
     if (uri == null || !mounted) return;
+    final artists = ArtistsScope.of(context);
+    if (uri.host == 'artista' && artists.state == LoadState.loading) return; // see didChangeDependencies
     widgetLink.value = null;
     final navigator = Navigator.of(context);
     navigator.popUntil((route) => route.isFirst);
@@ -95,7 +102,7 @@ class HomeShellState extends State<HomeShell> {
         _goTo(1);
       case 'artista' when uri.pathSegments.isNotEmpty:
         _goTo(1);
-        if (ArtistsScope.of(context).byId(uri.pathSegments.first) != null) {
+        if (artists.byId(uri.pathSegments.first) != null) {
           navigator.push(MaterialPageRoute(builder: (_) => ArtistPage(artistId: uri.pathSegments.first)));
         }
     }
@@ -110,7 +117,18 @@ class HomeShellState extends State<HomeShell> {
       _pager.jumpToPage(index);
       return;
     }
-    _pager.animateToPage(index, duration: const Duration(milliseconds: 250), curve: Curves.easeOutCubic);
+    _target = index;
+    _pager.animateToPage(index, duration: const Duration(milliseconds: 250), curve: Curves.easeOutCubic).whenComplete(() {
+      if (!mounted || _target != index) return;
+      _target = null;
+      // A finger may have stopped the movement halfway
+      final page = _pager.page?.round() ?? index;
+      if (page != _current) setState(() => _current = page);
+    });
+  }
+
+  void _onPage(int index) {
+    if (_target == null || _target == index) setState(() => _current = index);
   }
 
   @override
@@ -128,7 +146,7 @@ class HomeShellState extends State<HomeShell> {
         bottom: false,
         child: PageView(
           controller: _pager,
-          onPageChanged: (index) => setState(() => _current = index),
+          onPageChanged: _onPage,
           children: const [
             ArtistListPage(lista: Lists.controllare),
             ArtistListPage(lista: Lists.recuperando),

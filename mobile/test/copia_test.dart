@@ -178,7 +178,7 @@ void main() {
       expect(saved.artists.single.$2['nota'], 'casco');
       expect(saved.ntfy, 'mio-argomento');
       expect(jsonDecode(files.savedText!)['artisti'][0]['aggiunto'], '2026-11-01T00:00:00.000Z');
-      expect(find.text('Copia salvata: 1 artisti ✓'), findsOneWidget);
+      expect(find.text('Copia salvata: 1 artista ✓'), findsOneWidget);
     });
 
     testWidgets('«Ripristina» chiede conferma, poi riscrive artisti e argomento', (tester) async {

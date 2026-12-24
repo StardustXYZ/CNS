@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:io';
+import 'dart:math' show max;
 
 import 'package:flutter/foundation.dart';
 import 'package:path_provider/path_provider.dart';
@@ -213,10 +214,13 @@ class NewsStore extends ChangeNotifier {
 
   /// The Novità page is open: the number on the menu goes away.
   void markSeen() {
-    final now = _now().millisecondsSinceEpoch;
     if (unseen == 0 && _lastSeen != 0) return;
-    _lastSeen = now;
-    _seen.write(now);
+    // The phone's clock may be behind GitHub's: everything on the page counts as seen anyway
+    _lastSeen = [
+      _now().millisecondsSinceEpoch,
+      for (final n in novita) n.notificata?.millisecondsSinceEpoch ?? 0,
+    ].reduce(max);
+    _seen.write(_lastSeen);
     _changed();
   }
 

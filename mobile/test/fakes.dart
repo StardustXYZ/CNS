@@ -22,6 +22,7 @@ class FakeArtistsBackend implements ArtistsBackend {
   int writes = 0;
   bool offline = false;
   Completer<void>? loading;
+  Completer<void>? ack; // Firestore offline: the change is seen at once, the answer does not come
 
   List<SavedArtist> _list(String uid) => [for (final e in (docs[uid] ?? {}).entries) SavedArtist.fromMap(e.key, e.value)];
 
@@ -89,6 +90,7 @@ class FakeArtistsBackend implements ArtistsBackend {
     writes++;
     docs[uid]?.remove(id);
     _changes.add(uid);
+    if (ack != null) await ack!.future;
   }
 }
 
@@ -115,10 +117,12 @@ class FakeDeezer implements DeezerApi {
   final searches = <String>[];
   final discographyCalls = <String>[];
   bool down = false;
+  final slow = <String, Completer<void>>{}; // searches that answer only when completed
 
   @override
   Future<List<DeezerArtist>> searchArtists(String query, {int limit = 15}) async {
     searches.add(query);
+    await slow[query]?.future;
     final q = normalize(query);
     return rankArtists(
         query, catalogue.where((a) => normalize(a.name).contains(q) || q.contains(normalize(a.name))).toList());

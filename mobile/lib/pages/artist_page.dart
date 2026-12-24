@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import '../data/artists.dart';
@@ -75,6 +77,23 @@ class _ArtistPageState extends State<ArtistPage> {
 
   ArtistStore? _store;
 
+  /// Whether the artist went away. Without connection Firestore takes it off the list at once and
+  /// answers only when the phone is online again: the page does not wait for that.
+  Future<bool> _removed(ArtistStore store, String id) async {
+    final done = Completer<bool>();
+    void look() {
+      if (store.state == LoadState.ok && store.byId(id) == null && !done.isCompleted) done.complete(true);
+    }
+
+    store.addListener(look);
+    attempt(context, () => store.remove(id)).then((ok) {
+      if (!done.isCompleted) done.complete(ok);
+    });
+    final ok = await done.future;
+    store.removeListener(look);
+    return ok;
+  }
+
   Future<void> _remove(SavedArtist a) async {
     final ok = await confirmAction(
       context,
@@ -86,7 +105,7 @@ class _ArtistPageState extends State<ArtistPage> {
     if (!ok || !mounted) return;
     _leaving = true;
     _noteSaved = null; // nothing left to save
-    if (await attempt(context, () => _store!.remove(a.id)) && mounted) {
+    if (await _removed(_store!, a.id) && mounted) {
       say(context, '${a.nome} tolto dalle liste.');
       Navigator.of(context).pop();
     } else {

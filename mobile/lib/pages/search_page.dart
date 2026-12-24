@@ -40,6 +40,7 @@ class _SearchPageState extends State<SearchPage> {
 
   void _changed(String text) {
     _timer?.cancel();
+    _seq++; // an answer still on its way is for the old text
     if (text.trim().isEmpty) {
       setState(() {
         _state = LoadState.idle;
