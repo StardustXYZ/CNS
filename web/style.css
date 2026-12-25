@@ -53,6 +53,7 @@ button { background: none; border: none; cursor: pointer; touch-action: manipula
 .warn { color: var(--yellow); }
 .ok { color: var(--accent); font-size: 13.5px; }
 .eyebrow { font: 700 12px/1.45 Inter, system-ui, sans-serif; letter-spacing: 1.2px; text-transform: uppercase; color: var(--faint); }
+.day { flex: none; width: 32px; text-align: center; font-size: 20px; }
 .eyebrow.aqua { color: var(--aqua); }
 .eyebrow.green { color: var(--accent); }
 

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../data/artists.dart';
+import '../data/ascolto.dart';
 import '../data/discografia.dart';
 import '../data/segnalibro.dart';
 import '../theme.dart';
@@ -11,9 +12,9 @@ import 'list_pages.dart' show ArtistsScope;
 import 'widgets.dart';
 
 /// Write only the changed paths, including when a song completes the release.
-Future<bool> saveBookmark(BuildContext context, SavedArtist artist, Fatte marks, {Canzoni? songs}) async {
+Future<bool> saveBookmark(BuildContext context, SavedArtist artist, Fatte marks, {Canzoni? songs, Notes? later}) async {
   final store = ArtistsScope.of(context);
-  final fields = <String, dynamic>{'fatte': marks, if (songs != null) 'canzoni': songs};
+  final fields = <String, dynamic>{'fatte': marks, 'canzoni': ?songs, 'ascoltare': ?later};
   if (artist.lista == Lists.recuperando && artist.autoSposta) {
     final groups = groupReleases(DiscographyScope.of(context).entry(artist.id).releases, artist.nome);
     if (queueOf(groups, marks, artist.tipiRecupero).finished &&

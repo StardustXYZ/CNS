@@ -34,6 +34,40 @@ String comingDate(String iso, DateTime today) {
   return 'esce ${days[date.weekday - 1]} ${date.day} ${_months[date.month - 1]}';
 }
 
+/// Google Calendar with the day of a release already written, or null without a valid day.
+String? calendarUrl(NewsItem n) {
+  final day = DateTime.tryParse(n.data);
+  if (day == null || isoDay(day) != n.data) return null;
+  String plain(DateTime d) => isoDay(d).replaceAll('-', '');
+  final next = DateTime(day.year, day.month, day.day + 1); // the end day is not included
+  return Uri.https('calendar.google.com', '/calendar/render', {
+    'action': 'TEMPLATE',
+    'text': 'Esce ${n.titolo} (${n.artista})',
+    'dates': '${plain(day)}/${plain(next)}',
+    'details': '${kinds[n.tipo]?.label ?? 'Uscita'} di ${n.artista}',
+  }).toString();
+}
+
+/// Month ("dicembre 2026") -> its releases.
+typedef Months = Map<String, List<NewsItem>>;
+
+/// The announced releases from the first, and the ones already out from the last.
+(Months, Months) calendarOf(List<NewsItem> coming, List<NewsItem> novita, DateTime today) {
+  final now = isoDay(today);
+  Months months(Iterable<NewsItem> list) {
+    final out = <String, List<NewsItem>>{};
+    for (final n in list) {
+      final d = DateTime.tryParse(n.data);
+      if (d != null) (out['${_months[d.month - 1]} ${d.year}'] ??= []).add(n);
+    }
+    return out;
+  }
+
+  final past = [for (final n in novita) if (n.data.compareTo(now) <= 0) n]
+    ..sort((a, b) => a.data != b.data ? b.data.compareTo(a.data) : a.titolo.compareTo(b.titolo));
+  return (months(coming), months(past));
+}
+
 /// "ven", "7", "mar" per il riquadro di un'uscita annunciata.
 (String, String, String) dateTile(String iso) {
   final date = DateTime.tryParse(iso);

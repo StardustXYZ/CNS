@@ -12,6 +12,8 @@ const ICONS = {
     impostazioni: '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3h.1a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8v.1a1.7 1.7 0 0 0 1.5 1h.1a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/>',
     back: '<path d="m15 18-6-6 6-6"/>',
     next: '<path d="m9 18 6-6-6-6"/>',
+    calendar: '<rect x="4" y="5" width="16" height="15" rx="2"/><path d="M4 10h16M8 3v3M16 3v3"/>',
+    edit: '<path d="m4 20 1-5L16 4l4 4L9 19z"/>',
     external: '<path d="M7 17 17 7M8 7h9v9"/>',
     add: '<path d="M12 5v14M5 12h14"/>',
     check: '<path d="M20 6 9 17l-5-5"/>',
@@ -89,6 +91,8 @@ export function shortDate(iso, year = new Date().getFullYear()) {
     return `${d.day} ${d.month.slice(0, 3)}${d.year === year ? "" : ` ${d.year}`}`;
 }
 
+/** "marzo", or "" if the date cannot be read. */
+export const monthOf = (iso) => parts(iso)?.month || "";
 export const yearOf = (iso) => String(parts(iso)?.year ?? "data sconosciuta");
 
 /** "venerdì 7 marzo". */
@@ -132,6 +136,15 @@ export function ask({ title, text, warning = "", confirm, danger = false, glyph 
             <div class="pair"><button class="btn" value="">Annulla</button>
             <button class="btn ${danger ? "danger" : "primary"}" value="ok">${esc(confirm)}</button></div></form>`);
         box.addEventListener("close", () => resolve(box.returnValue === "ok"));
+    });
+}
+
+/** A window with some fields: what is in them ({name: value}), or null when it is closed without "confirm". */
+export function form({ title, body, confirm }) {
+    return new Promise((resolve) => {
+        const box = openDialog("ask", `<form method="dialog"><h2 id="dialog-title">${esc(title)}</h2>${body}
+            <div class="pair"><button class="btn" value="" formnovalidate>Annulla</button><button class="btn primary" value="ok">${esc(confirm)}</button></div></form>`);
+        box.addEventListener("close", () => resolve(box.returnValue === "ok" ? Object.fromEntries(new FormData(box.querySelector("form"))) : null));
     });
 }
 

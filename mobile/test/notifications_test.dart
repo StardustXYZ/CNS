@@ -27,7 +27,7 @@ void main() {
     return app;
   }
 
-  bool switchOn(WidgetTester tester) => tester.widget<Switch>(find.byType(Switch)).value;
+  bool switchOn(WidgetTester tester) => tester.widget<Switch>(find.byType(Switch).first).value;
 
   testWidgets('accese: chiede il permesso e registra il telefono; spente: lo toglie', (tester) async {
     final app = await openSettings(tester, before: (app) => app.push.allowed = true);
@@ -38,6 +38,20 @@ void main() {
     expect(app.phones.phones['capo'], {'telefono-di-prova': 'token-1'});
     expect(switchOn(tester), isTrue);
     expect(find.textContaining('Tocca una notifica'), findsOneWidget);
+
+    // The Friday summary: off until turned on; if it cannot be saved it goes back
+    await tester.tap(find.text('Riepilogo del venerdì'));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('Canzoni sui dischi di altri'));
+    await tester.tap(find.text('Canzoni sui dischi di altri'));
+    await tester.pumpAndSettle();
+    expect(app.phones.alertsOn['capo'], {Alert.weekly, Alert.others});
+    app.phones.refuse = true;
+    await tester.tap(find.text('Riepilogo del venerdì'));
+    await tester.pumpAndSettle();
+    expect(app.notifications.alerts, {Alert.weekly, Alert.others});
+    expect(find.textContaining('Non riesco a salvare la scelta'), findsOneWidget);
+    app.phones.refuse = false;
 
     // A new token from Firebase: saved again
     app.push.refresh.add('token-2');

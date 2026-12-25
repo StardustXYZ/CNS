@@ -85,4 +85,14 @@ class FirebasePhonesBackend implements PhonesBackend {
 
   @override
   Future<void> removePhone(String uid, String phone) => _doc(uid, phone).delete();
+
+  @override
+  Future<Set<Alert>> alerts(String uid) async {
+    final data = (await _db.doc('utenti/$uid').get()).data();
+    return {for (final a in Alert.values) if (data?[a.field] == true) a};
+  }
+
+  @override
+  Future<void> saveAlert(String uid, Alert alert, bool on) =>
+      _db.doc('utenti/$uid').set({alert.field: on}, SetOptions(merge: true));
 }

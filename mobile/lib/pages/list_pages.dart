@@ -16,6 +16,7 @@ import '../widgets/vinyl.dart';
 import 'app_info.dart';
 import 'artist_page.dart';
 import 'import_page.dart';
+import 'listen_later.dart';
 import 'random_pick.dart';
 import 'search_page.dart';
 import 'widgets.dart';
@@ -98,6 +99,7 @@ class ArtistListPage extends StatelessWidget {
       status: status,
       children: [
         if (status == null) ...[
+          const LaterCard(),
           if (catchUp) const _RandomCard() else _LastCheck(count: list.length),
           for (final a in list) ArtistTile(artist: a),
         ],

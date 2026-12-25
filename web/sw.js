@@ -3,7 +3,7 @@
 const CACHE = "cns-__BUILD__";
 const SHELL = ["./", "index.html", "app.js",
     "stato.js", "comuni.js", "naviga.js", "account.js", "liste.js", "novita.js", "cerca.js", "artista.js", "uscite.js", "apparizioni.js", "recupero.js", "impostazioni.js", "gesti.js",
-    "firebase.js", "deezer.js", "discografia.js", "segnalibro.js", "compare.js", "copia.js", "ui.js", "style.css", "manifest.webmanifest",
+    "firebase.js", "deezer.js", "discografia.js", "segnalibro.js", "compare.js", "ascolto.js", "dopo.js", "calendario.js", "copia.js", "ui.js", "style.css", "manifest.webmanifest",
     "icons/icon-192.png", "icons/icon-512.png", "icons/icon-maskable-512.png",
     "fonts/bricolage-700.woff", "fonts/bricolage-800.woff", "fonts/inter-400.woff", "fonts/inter-500.woff", "fonts/inter-600.woff", "fonts/inter-700.woff"];
 // Photos and covers from Deezer get their own cache, kept across app updates

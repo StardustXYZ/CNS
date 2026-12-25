@@ -5,6 +5,8 @@ import { inList, savedArtist } from "./comuni.js";
 import { pageWelcome } from "./account.js";
 import { pageControllare, pageRecuperando } from "./liste.js";
 import { markNovitaSeen, pageNovita, unseenNovita } from "./novita.js";
+import { pageCalendar } from "./calendario.js";
+import { pageLater } from "./dopo.js";
 import { pageSearch, searchResults } from "./cerca.js";
 import { pageArtist } from "./artista.js";
 import { pageImpostazioni } from "./impostazioni.js";
@@ -35,6 +37,8 @@ export function currentView() {
         const lista = params.get("lista") === "recuperando" ? "recuperando" : "controllare";
         return { key: "cerca", tab: lista, label: "Aggiungi un artista", render: () => pageSearch(lista) };
     }
+    if (path === "/calendario") return { key: "calendario", tab: "novita", label: "Calendario", render: pageCalendar };
+    if (path === "/ascoltare") return { key: "ascoltare", tab: "recuperando", label: "Da ascoltare", render: pageLater };
     if (path.startsWith("/artista/")) {
         const id = shownArtist();
         const a = savedArtist(id);
@@ -53,7 +57,7 @@ export function render() {
         // Typing a search: redraw only the results, so the box keeps the focus and the keyboard
         app.querySelector("#results").innerHTML = searchResults(route().params.get("lista") === "recuperando" ? "recuperando" : "controllare");
     } else if (("nota" in (typing?.dataset || {}) && view.key === "artista") || (typing?.id === "ntfy-topic" && view.key === "impostazioni")
-        || (typing?.id === "compare-link" && view.key === "artista")) {
+        || ("song" in (typing?.dataset || {}) && view.key === "artista")) {
         // Writing in a box: leave the page as it is until the box is left
     } else {
         app.innerHTML = account.user ? view.render() : pageWelcome();
@@ -65,9 +69,9 @@ export function render() {
         }
     }
     document.title = `${view.label} – CNS`;
-    const sub = Boolean(account.user) && ["cerca", "artista"].includes(view.key);
+    const sub = Boolean(account.user) && ["cerca", "artista", "ascoltare", "calendario"].includes(view.key);
     document.body.classList.toggle("sub", sub);
-    document.getElementById("sub-bar").innerHTML = sub ? `<a href="#${LISTS[view.tab].path}" aria-label="Indietro">${icon("back", 24)}</a>
+    document.getElementById("sub-bar").innerHTML = sub ? `<a href="#${PAGES.find((p) => p.key === view.tab).path}" aria-label="Indietro">${icon("back", 24)}</a>
         <span>${view.key === "cerca" ? `Aggiungi a ${LISTS[view.tab].label}` : ""}</span>` : "";
     renderNav(view.tab);
 }

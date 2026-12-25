@@ -109,6 +109,22 @@ def release_notification(
     )
 
 
+def song_notification(artist: str, others: str, release: DeezerRelease, now: datetime,
+                      app_url: str = settings.APP_URL) -> Notification:
+    """A new song of ``artist`` on the record of somebody else (``others``: whose, and which)."""
+    lines = [release.title, others]
+    if release.release_date:
+        lines.append(f"Uscita il {release.release_date:%d/%m/%Y}")
+    spotify = spotify_search_url(artist, release.title)
+    actions = [("Apri su Spotify", spotify)]
+    if release.link:
+        actions.append(("Apri su Deezer", release.link))
+    actions.append(("Apri l'app", app_url))
+    return Notification(title=f"Sul disco di altri: {artist}", message="\n".join(x for x in lines if x), click=spotify,
+                        icon=release.cover, actions=tuple(actions),
+                        priority=PRIORITY_QUIET if is_quiet(now) else PRIORITY_DEFAULT)
+
+
 def summary_notification(items: list[tuple[str, DeezerRelease]], now: datetime, app_url: str = settings.APP_URL) -> Notification:
     """One notification for many new releases: "5 uscite nuove", touching it opens Novità."""
     lines = [f"{artist}: {release.title}" for artist, release in items[:8]]

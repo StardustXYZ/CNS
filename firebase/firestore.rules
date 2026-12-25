@@ -76,7 +76,9 @@ service cloud.firestore {
     // "email" was saved by the old versions for the list of invited people: it can stay in an
     // old document (the apps now take it away), but nothing else can be added
     function validSettings(s) {
-      return s.keys().hasOnly(['ntfy', 'email'])
+      return s.keys().hasOnly(['ntfy', 'email', 'riepilogo', 'dischi_altri'])
+        && (!('riepilogo' in s) || s.riepilogo is bool)  // the Friday summary
+        && (!('dischi_altri' in s) || s.dischi_altri is bool)  // the songs on other people's records
         && (!('email' in s) || (s.email is string && s.email.size() <= 320))
         && (!('ntfy' in s) || (s.ntfy is string && (s.ntfy == '' || s.ntfy.matches('^[A-Za-z0-9_-]{1,64}$'))));
     }
@@ -86,7 +88,7 @@ service cloud.firestore {
     function validArtist(artistId, a) {
       return artistId.matches('^[0-9]{1,20}$')
         && a.keys().hasOnly(['nome', 'foto', 'link', 'fan', 'lista', 'nota', 'aggiunto', 'fatte', 'canzoni',
-                             'tipi_recupero', 'tipi_avviso', 'auto_sposta', 'fine_tenuta', 'compare'])
+                             'tipi_recupero', 'tipi_avviso', 'auto_sposta', 'fine_tenuta', 'compare', 'ascoltare', 'voti'])
         && a.nome is string && a.nome.size() > 0 && a.nome.size() <= 200
         && a.lista in ['controllare', 'recuperando', 'archivio']
         && (!('nota' in a) || (a.nota is string && a.nota.size() <= 500))
@@ -97,6 +99,8 @@ service cloud.firestore {
         && (!('fatte' in a) || (a.fatte is map && a.fatte.size() <= 2000))      // release -> {s, t}
         && (!('canzoni' in a) || (a.canzoni is map && a.canzoni.size() <= 2000))  // release -> songs ticked
         && (!('compare' in a) || (a.compare is map && a.compare.size() <= 2000))  // song -> {s, t}
+        && (!('ascoltare' in a) || (a.ascoltare is map && a.ascoltare.size() <= 2000))  // release -> {t, titolo, …}
+        && (!('voti' in a) || (a.voti is map && a.voti.size() <= 2000))  // release -> {v, nota, t}
         && (!('tipi_recupero' in a) || (a.tipi_recupero is list && a.tipi_recupero.size() <= 10))
         && (!('tipi_avviso' in a) || (a.tipi_avviso is list && a.tipi_avviso.size() <= 10))
         && (!('auto_sposta' in a) || a.auto_sposta is bool)

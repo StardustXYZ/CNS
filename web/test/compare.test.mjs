@@ -1,7 +1,7 @@
 // "Compare in": what is shown, what is to confirm, the choices and how they can be taken back.
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { addedSong, choose, forget, HEARD, MINE, NOT_MINE, songsOf, splitSongs, toggleHeard, withAdded } from "../compare.js";
+import { linkSite, writtenSong, addedSong, choose, forget, HEARD, MINE, NOT_MINE, songsOf, splitSongs, toggleHeard, withAdded } from "../compare.js";
 import { trackIdFromLink } from "../deezer.js";
 import { artistChanges } from "../segnalibro.js";
 
@@ -83,6 +83,19 @@ test("se poi la trova anche GitHub, la canzone aggiunta non è doppia", () => {
     assert.equal(splitSongs(found, choices).shown.length, 1);
     const otherKey = songsOf({ canzoni: [doc("halo dal vivo", "certa", "9", "2015-03-02", { link: TRACK.link })] });
     assert.equal(withAdded(otherKey, choices).length, 1);
+});
+
+test("una canzone scritta a mano: artisti, chiave e sito del link", () => {
+    const song = (fields) => writtenSong({ title: "Medicine", artist: "Harry Styles", ...fields });
+    assert.deepEqual([song().key, song().canzone.artisti], ["medicine", ["Harry Styles"]]);
+    assert.deepEqual(song({ by: "harry styles" }).canzone.artisti, ["Harry Styles"]);
+    assert.deepEqual(song({ by: "Tyler, The Creator" }).canzone.artisti, ["Tyler, The Creator", "Harry Styles"]);
+    assert.equal(song({ title: "?!" }).key, "a mano 63-33");
+    assert.equal(song({ title: "唱" }).key, "唱");
+    const choices = { medicine: { s: MINE, t: 1, canzone: song().canzone } };
+    assert.equal(splitSongs(withAdded(songs, choices), choices).shown.find((s) => s.key === "medicine").added, true);
+    for (const [link, site] of [["https://www.deezer.com/track/1", "deezer"], ["https://open.spotify.com/track/a", "spotify"], ["https://spotify.link/a", "spotify"],
+        ["https://youtu.be/a", "altro"], ["https://finto-spotify.com/a", "altro"], ["javascript:alert(1)", ""], ["", ""]]) assert.equal(linkSite(link), site, link);
 });
 
 test("dati aggiunti rovinati non rompono la pagina", () => {

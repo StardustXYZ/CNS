@@ -118,6 +118,12 @@ export function artistChanges({ FieldPath, deleteField }, fields, before) {
             }
             diff([name], old, next);
         } else if (name === "canzoni" || name === "compare") diff([name], before[name] || {}, value);
+        else if (name === "ascoltare" || name === "voti") { // an entry is saved whole
+            const old = before[name] || {};
+            for (const key of new Set([...Object.keys(old), ...Object.keys(value)])) {
+                if (JSON.stringify(old[key]) !== JSON.stringify(value[key])) args.push(new FieldPath(name, key), Object.hasOwn(value, key) ? value[key] : deleteField());
+            }
+        }
         else args.push(new FieldPath(name), value);
     }
     return args;

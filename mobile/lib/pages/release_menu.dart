@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../data/artists.dart';
+import '../data/ascolto.dart';
 import '../data/discografia.dart';
 import '../data/release_labels.dart';
 import '../data/segnalibro.dart';
@@ -10,9 +11,16 @@ import '../widgets/feedback.dart';
 import '../widgets/icons.dart';
 import 'bookmark.dart';
 import 'list_pages.dart' show ArtistsScope;
+import 'listen_later.dart';
 import 'widgets.dart';
 
-enum _Choice { listen, upTo, undo, spotify, deezer, hide }
+String? _voteLabel(SavedArtist a, String key) {
+  final (vote, note) = voteOf(a, key);
+  final label = [if (vote > 0) '$vote su $maxVote', if (note.isNotEmpty) note].join(' · ');
+  return label.isEmpty ? null : label;
+}
+
+enum _Choice { listen, upTo, undo, later, vote, spotify, deezer, hide }
 
 Future<void> releaseMenu(BuildContext context, SavedArtist artist, ReleaseGroup group, {int Function()? now}) async {
   final store = ArtistsScope.of(context);
@@ -69,6 +77,14 @@ Future<void> releaseMenu(BuildContext context, SavedArtist artist, ReleaseGroup 
                 option(_Choice.undo, CnsGlyph.undo, state == skipped ? 'Annulla salto' : 'Annulla ascolto'),
               const Divider(),
             ],
+            if (a != null && state != notMine) ...[
+              if (state != listened)
+                a.ascoltare.containsKey(group.key)
+                    ? option(_Choice.later, CnsGlyph.remove, 'Togli da «Da ascoltare»')
+                    : option(_Choice.later, CnsGlyph.records, 'Ascolta più tardi', 'La metto in «Da ascoltare»'),
+              option(_Choice.vote, CnsGlyph.edit, 'Voto e nota', _voteLabel(a, group.key)),
+              const Divider(),
+            ],
             option(_Choice.spotify, CnsGlyph.external, 'Apri su Spotify'),
             if (isWebLink(r.link)) option(_Choice.deezer, CnsGlyph.external, 'Apri su Deezer'),
             if (a != null && state != notMine) ...[
@@ -84,6 +100,10 @@ Future<void> releaseMenu(BuildContext context, SavedArtist artist, ReleaseGroup 
   if (choice == _Choice.spotify || choice == _Choice.deezer) {
     return openLink(context, choice == _Choice.spotify ? spotifySearchUrl(artist.nome, r.title) : r.link);
   }
+  if (choice == _Choice.later) {
+    return toggleLater(context, artist.id, group.key, r, group.kind, now: now?.call());
+  }
+  if (choice == _Choice.vote) return editVote(context, artist.id, group.key, r.title, now: now?.call());
   if (choice == _Choice.hide) {
     final ok = await confirmAction(
       context,

@@ -25,7 +25,26 @@ function ntfyCard() {
         <input type="text" id="ntfy-topic" value="${esc(topic)}" placeholder="ad esempio cns-x7Kp2…" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="64"></div>
         <div class="pair"><button class="btn small primary" data-action="ntfy-save">Salva</button>
             <button class="btn small" data-action="ntfy-test"${TOPIC_PATTERN.test(saved) && topic === saved ? "" : " disabled"}>Manda una prova</button></div>${status}
-        <p class="faint">Con l’app Android non serve: le notifiche arrivano direttamente. Di notte, dalle 23 alle 8, arrivano senza suono.</p></div>`;
+        <p class="faint">Con l’app Android non serve: le notifiche arrivano direttamente. Di notte, dalle 23 alle 8, arrivano senza suono.</p>
+        ${alertSwitch("riepilogo", "Riepilogo del venerdì: le uscite della settimana e quelle in arrivo")}
+        ${alertSwitch("dischi_altri", "Canzoni sui dischi di altri: quando un artista di Controllare canta sul disco di un altro (può arrivare fino a due settimane dopo)")}</div>`;
+}
+
+/** An alert that is off until it is turned on; ``field`` is its name in the account's settings. */
+const alertSwitch = (field, label) => `<label class="switch"><span>${label}</span>
+    <input type="checkbox" role="switch" data-alert="${field}"${shared.userSettings.data[field] === true ? " checked" : ""}${shared.userSettings.state === "ok" ? "" : " disabled"}></label>`;
+
+export async function saveAlert(box) {
+    const uid = account.user?.uid;
+    if (!uid) return;
+    shared.actionError = "";
+    try {
+        await saveSettings(uid, { [box.dataset.alert]: box.checked });
+    } catch (err) {
+        if (account.user?.uid !== uid) return;
+        shared.actionError = explainError(err);
+    }
+    render();
 }
 
 export async function ntfyAction(action) {

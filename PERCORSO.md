@@ -390,11 +390,20 @@ La ricerca completa parte quando si aggiunge un artista; poi un aggiornamento og
 - [x] 12.3 (23/12/2026, `web/compare.js` e `web/apparizioni.js`, nell'app `compare_in.dart`; le prime 8 canzoni in vista, le altre da aprire) Sezione "Compare in" nella pagina dell'artista, app e sito: titolo, artista principale, disco, anno, spunta "Ascoltato".
 - [x] 12.4 (23/12/2026: si conferma un disco intero, poi ogni canzone si può nascondere, rimettere o segnare da sola) "Da confermare": "È suo" / "Non è suo", con la scelta ricordata e modificabile: anche dopo si deve poter tornare indietro (chiesto da Vinz il 23/12/2026). Il campo `compare` va aggiunto anche alla copia di sicurezza (`web/copia.js` e `copia.dart`), altrimenti un ripristino perde le scelte.
 - [x] 12.5 (24/12/2026, `web/apparizioni.js` e `web/compare.js`, nell'app `add_song.dart` e `compare_in.dart`) "Aggiungi una canzone" a mano, con il link di Deezer. La canzone sta nella scelta della persona, `compare.{chiave}.canzone`, con gli stessi campi di `compare/{ID Deezer}`: niente da cambiare nelle regole e la copia di sicurezza la tiene. Se poi la trova anche GitHub non è doppia. Se Deezer non indica l'artista in quella canzone, prima di aggiungerla si chiede.
-- [ ] 12.6 Versione personale con Spotify (idea di Vinz, 23/12/2026), da progettare. Condizioni lette quel giorno su developer.spotify.com:
-  - livello "Personal": Premium per il proprietario, al massimo altre 5 persone, uso non commerciale. Quindi mai nella versione per gli store;
-  - la ricerca e i dischi di un artista (compreso `appears_on`) ci sono ancora, 10 risultati per volta; la quota è una sola per tutto l'account sviluppatore, quindi in comune con gli script delle playlist, e i numeri non sono pubblici;
-  - Spotify vieta di farsi un archivio dei suoi dati e chiede il link a Spotify accanto a titoli e copertine: niente dati di Spotify in `compare/`, che è uguale per tutti. Vanno chiesti al momento e mostrati a parte.
-- [ ] 12.7 Da decidere: avvisare anche quando esce una canzone nuova in un disco di altri?
+- [x] 12.6 Canzoni che Deezer non ha (25/12/2026): in "Aggiungi una canzone", scheda "Scritta a mano" con titolo, di chi è il disco e link facoltativo, in app e sito. Si salva in `compare` come quelle aggiunte con il link, quindi le regole di Firebase non cambiano.
+  - Scartato il riquadro con i dati di Spotify: la policy vieta di integrare i suoi contenuti con quelli di un altro servizio, e CNS usa Deezer.
+  - Scartato il riquadro automatico con MusicBrainz: su 5 artisti provati più di metà dei titoli non mancava davvero (live, mix, titoli giapponesi che Deezer scrive in caratteri latini).
+- [x] 12.8 Funzioni nuove (25/12/2026), in app e sito:
+  - "Da ascoltare": dai tre puntini di un'uscita o da una Novità, "Ascolta più tardi"; la pagina si apre da Controllare e Recuperando. Campo `ascoltare` dell'artista, con titolo e copertina, così la lista si apre senza Deezer (`ascolto.dart`, `listen_later.dart`; `web/ascolto.js`, `web/dopo.js`).
+  - Voto da 1 a 5 e nota per ogni uscita: campo `voti` dell'artista. I due campi stanno anche nella copia di sicurezza.
+  - Riepilogo del venerdì (`app/riepilogo.py`): spento finché non si accende in Impostazioni (`utenti/{uid}`: `riepilogo`). Parte al primo giro da venerdì alle 9 a domenica sera, una volta sola.
+  - Calendario delle uscite da Novità, e "Aggiungi al calendario" che apre Google Calendar senza chiedere permessi (`calendar_page.dart`, `web/calendario.js`).
+  - La nota dell'artista sta in un file suo (`artist_note.dart`).
+  - **Regole di Firebase cambiate** (`ascoltare`, `voti`, `riepilogo`): pubblicate il 25/12/2026.
+- [x] 12.7 Avviso per le canzoni nuove sui dischi di altri (25/12/2026), spento finché non si accende in Impostazioni (`utenti/{uid}`: `dischi_altri`). Solo artisti in Controllare con i featuring accesi.
+  - Il giro della notte (`giro_compare_in.py`) confronta la ricerca con quella di prima: le canzoni certe e uscite negli ultimi 60 giorni vanno in `compare_nuove/{artista}`. La prima ricerca di un artista non avvisa.
+  - Il controllo di ogni 3 ore (`controllo.py`, `queue_songs`) le scrive in Novità, manda la notifica e svuota la coda. Se la notifica non riesce, riprova.
+  - Ogni artista si cerca ogni due settimane: l'avviso può arrivare con quel ritardo.
 - Omonimi con MusicBrainz (provato il 24/12/2026, scartato): su 6 artisti e 155 uscite di Deezer, 6 non risultano su MusicBrainz e solo una è davvero di un omonimo ("Je L'avoue" sotto Amy Lee); le altre 5 sono uscite sue recenti o rare. Di nessuna MusicBrainz dice che è di un altro. Resta "Non è suo".
 
 ---

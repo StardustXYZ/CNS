@@ -176,6 +176,8 @@ void main() {
       );
       expect(find.text('Spotify'), findsNWidgets(2));
       expect(find.text('Apple Music'), findsNWidgets(2));
+      await tester.drag(find.text('Fra cinque giorni'), const Offset(0, -300)); // the message is below
+      await tester.pumpAndSettle();
       expect(find.text('Nessuna novità per ora'), findsOneWidget);
     });
 

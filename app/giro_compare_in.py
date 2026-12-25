@@ -7,6 +7,8 @@
    document to show them all. What a person decides about a song ("È suo", "Non è suo",
    "Ascoltato") is not here: it is in that person's own artist document (field ``compare``), so a
    new search never touches it and it can always be changed.
+4. The songs that came out since the last search go in ``compare_nuove/<Deezer id>``: the check
+   every 3 hours tells who wants to know (app/controllo.py) and takes the document away.
 
 The run's log is public: it shows only numbers, never the names of the artists or the users' codes.
 
@@ -27,7 +29,7 @@ from time import monotonic
 from zoneinfo import ZoneInfo
 
 from app.config import settings
-from app.controllo import LISTS_TO_CHECK, group_artists
+from app.controllo import LISTS_TO_CHECK, NEW_SONGS, group_artists
 from app.services.compare_in import CompareIn, compare_in, song_key
 from app.services.deezer import DeezerClient, DeezerError, DeezerNotFound, DeezerTrack
 from app.services.firestore import DocumentStore, FirestoreClient, FirestoreError
@@ -39,6 +41,7 @@ RETRY_AFTER = timedelta(days=1)  # Deezer or MusicBrainz did not answer
 START_UNTIL = 35 * 60  # seconds from the start: after this no other artist is begun
 STOP_AT = 50 * 60  # the search in progress is dropped here
 MAX_SONGS = 800  # a document of Firestore holds 1 MiB
+NEW_DAYS = 60  # an older song found only now is the catalogue filling in, not news
 SURE, TO_CONFIRM = "certa", "confermare"
 
 
@@ -53,6 +56,7 @@ class Report:
     to_confirm: int = 0
     cut: int = 0  # songs left out of a document that was too long
     removed: int = 0
+    new_songs: int = 0  # out since the last search, to be told
 
 
 def song_document(track: DeezerTrack, state: str) -> dict:
@@ -80,6 +84,15 @@ def artist_document(result: CompareIn, now: datetime) -> tuple[dict, int]:
         songs.setdefault(song["chiave"], song)
     kept = list(songs.values())[:MAX_SONGS]
     return {"canzoni": kept, "collegato": result.linked, "aggiornato": now}, len(songs) - len(kept)
+
+
+def new_songs(before: dict | None, document: dict, now: datetime) -> list[dict]:
+    """The sure and recent songs that the last search did not have; none the first time."""
+    if before is None:
+        return []
+    known = {s.get("chiave") for s in before.get("canzoni") or []}
+    oldest = (now - timedelta(days=NEW_DAYS)).date().isoformat()
+    return [s for s in document["canzoni"] if s["stato"] == SURE and s["chiave"] not in known and s["data"] >= oldest]
 
 
 async def run_search(db: DocumentStore, deezer, musicbrainz, now: datetime, *, clock=monotonic) -> Report:
@@ -123,7 +136,13 @@ async def run_search(db: DocumentStore, deezer, musicbrainz, now: datetime, *, c
             turns[artist_id] = now + RETRY_AFTER
         else:
             document, cut = artist_document(result, now)
-            await db.set(f"compare/{artist_id}", document)
+            path = f"compare/{artist_id}"
+            before = await db.get(path) if artist_id in turns else None  # the first search costs no reading
+            news = new_songs(before, document, now)
+            if news:  # first the queue: a run that stops here finds them again
+                await db.set(f"{NEW_SONGS}/{artist_id}", {"canzoni": news, "trovate": now})
+                report.new_songs += len(news)
+            await db.set(path, document)
             turns[artist_id] = now + SEARCH_AGAIN
             report.searched += 1
             report.songs += len(document["canzoni"])
@@ -144,6 +163,7 @@ def report_lines(report: Report) -> list[str]:
         f"| Artisti che Deezer non ha più | {report.missing} |",
         f"| Canzoni trovate in dischi di altri | {report.songs} |",
         f"| …da confermare | {report.to_confirm} |",
+        f"| …uscite dopo l'ultima ricerca | {report.new_songs} |",
         f"| Canzoni lasciate fuori (troppe) | {report.cut} |",
         f"| Artisti tolti (non li segue più nessuno) | {report.removed} |",
     ]

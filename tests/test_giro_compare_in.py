@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import dataclasses
 from datetime import date, datetime, timedelta, timezone
 
 import pytest
@@ -69,6 +70,21 @@ def search(monkeypatch):
     Search.answers, Search.calls = {}, []
     monkeypatch.setattr(giro, "compare_in", fake)
     return Search
+
+
+async def test_only_songs_out_since_the_last_search_are_news(search):
+    new, old = song(9, "Nuova"), song(10, "Vecchia ma trovata ora")
+    new = dataclasses.replace(new, release_date=date(2026, 12, 11))
+    unsure = dataclasses.replace(song(11, "Incerta"), release_date=date(2026, 12, 11))
+    db = Store(("a", AMY, "controllare"))
+    await run_search(db, None, None, NOW)
+    assert "compare_nuove/15741" not in db.docs  # the first time nothing is news
+    search.answers[AMY] = CompareIn(found=[*FOUND.found, new, old], to_confirm=[unsure])
+    report = await run_search(db, None, None, NOW + timedelta(days=15))
+    assert [s["titolo"] for s in db.docs["compare_nuove/15741"]["canzoni"]] == ["Nuova"] and report.new_songs == 1
+    del db.docs["compare_nuove/15741"]
+    await run_search(db, None, None, NOW + timedelta(days=30))
+    assert "compare_nuove/15741" not in db.docs
 
 
 async def test_songs_are_saved_once_for_everybody(search):

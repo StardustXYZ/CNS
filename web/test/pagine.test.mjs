@@ -36,9 +36,10 @@ const { scheduleSearch } = await import("../cerca.js");
 const { artistAction } = await import("../artista.js");
 const { clearNovita, unseenNovita, markNovitaSeen } = await import("../novita.js");
 const { bookmarkAction, bookmarkSection } = await import("../recupero.js");
-const { ntfyAction, restoreBackup } = await import("../impostazioni.js");
+const { ntfyAction, restoreBackup, saveAlert } = await import("../impostazioni.js");
 const { discographies } = await import("../stato.js");
-const { compareAction, typeSongLink } = await import("../apparizioni.js");
+const { laterAction } = await import("../dopo.js");
+const { compareAction, typeSong } = await import("../apparizioni.js");
 
 const wait = (ms = 5) => new Promise((resolve) => { setTimeout(resolve, ms); });
 const page = () => byId("app").innerHTML;
@@ -226,7 +227,8 @@ async function addSong(link, track) {
         setTimeout(() => window[callback]?.(track));
     };
     location.hash = "#/artista/1";
-    typeSongLink("1", link);
+    typeSong("1", "hand", false);
+    typeSong("1", "link", link);
     await compareAction({ dataset: { action: "compare-add", id: "1" } });
 }
 const HALO = { id: 77, title: "Halo", link: "https://www.deezer.com/track/77", release_date: "2015-03-02", artist: { id: 5, name: "Altro" },
@@ -264,6 +266,85 @@ test("«Aggiungi una canzone» spiega perché un link non va bene, senza salvare
     await addSong("https://www.deezer.com/it/track/77", HALO);
     assert.match(page(), /C’è già/);
     assert.deepEqual(finto.writes, []);
+});
+
+test("gli avvisi facoltativi: spenti all'inizio, ognuno salva solo il suo campo", async () => {
+    location.hash = "#/impostazioni";
+    shared.userSettings = { state: "ok", data: { ntfy: "x", riepilogo: true }, error: "" };
+    finto.writes.length = 0;
+    render();
+    assert.match(page(), /data-alert="riepilogo" checked/);
+    assert.match(page(), /data-alert="dischi_altri">/);
+    await saveAlert({ dataset: { alert: "dischi_altri" }, checked: true });
+    assert.deepEqual(finto.writes, [["set", "utenti/io", { dischi_altri: true }]]);
+});
+
+test("«Da ascoltare»: si mette da parte, si apre la lista e si segna ascoltata", async () => {
+    const uno = { id: "10", title: "Uno", type: "album", date: "2001-01-01", cover: "", link: "https://www.deezer.com/album/10" };
+    discographies.set("1", { state: "ok", releases: [uno], savedAt: new Date().toISOString(), error: "", loading: false, failedAt: 0 });
+    const key = "album|uno";
+    await laterAction({ dataset: { action: "later-toggle", id: "1", key } });
+    const [[, , field, value]] = finto.writes;
+    assert.deepEqual([field.parts, value.titolo, value.tipo], [["ascoltare", key], "Uno", "album"]);
+    shared.artists.list = [{ ...AVA, lista: "recuperando", ascoltare: { [key]: value, "album|due": { titolo: "<b>Due", tipo: "strano" }, "album|tre": 3 } }];
+    location.hash = "#/recuperando";
+    render();
+    assert.match(page(), /Da ascoltare: 2 uscite/);
+    location.hash = "#/ascoltare";
+    render();
+    assert.match(page(), /Uno/);
+    assert.doesNotMatch(page(), /<b>Due/);
+    finto.writes.length = 0;
+    await laterAction({ dataset: { action: "later-heard", id: "1", key } });
+    const parts = JSON.stringify(finto.writes);
+    assert.match(parts, /ascoltare/);
+    assert.match(parts, /"fatte"/);
+    finto.writes.length = 0;
+    await laterAction({ dataset: { action: "later-remove", id: "1", key: "album|due" } });
+    assert.equal(finto.writes.length, 0); // a double tap: the row below is left alone
+    await new Promise((r) => setTimeout(r, 520));
+    shared.artists.list = [{ ...shared.artists.list[0], auto_sposta: true, fatte: { [key]: { s: "s", t: 1 } } }];
+    await laterAction({ dataset: { action: "later-heard", id: "1", key } });
+    assert.match(JSON.stringify(finto.writes), /"lista".*"controllare"/); // the last one: moved, as in the app
+    shared.infoMessage = "";
+    discographies.delete("1");
+});
+
+/** "Aggiungi una canzone", written by hand. */
+async function writeSong(fields) {
+    location.hash = "#/artista/1";
+    await compareAction({ dataset: { action: "compare-way", id: "1", key: "mano" } });
+    for (const [field, value] of Object.entries({ title: "", by: "", address: "", ...fields })) typeSong("1", field, value);
+    await compareAction({ dataset: { action: "compare-add", id: "1" } });
+}
+
+test("una canzone scritta a mano si salva senza chiedere niente a Deezer", async () => {
+    let asked = 0;
+    document.head.appendChild = (script) => { if (script.src.includes("/track/")) asked += 1; };
+    await writeSong({ title: " Medicine ", by: "Altro", address: "https://open.spotify.com/track/abc" });
+    const [[, path, field, value]] = finto.writes;
+    assert.deepEqual([path, field.parts, value.s, value.canzone.titolo, value.canzone.artisti, value.canzone.link],
+        ["utenti/io/artisti/1", ["compare", "medicine"], "c", "Medicine", ["Altro", "Ava Max"], "https://open.spotify.com/track/abc"]);
+    assert.match(page(), /Aggiunta: Medicine/);
+    assert.doesNotMatch(page(), /value="Altro"/);
+    assert.equal(asked, 0);
+});
+
+test("scritta a mano: titolo mancante, link sbagliato e canzone già presente non si salvano", async () => {
+    await writeSong({ title: "  " });
+    assert.match(page(), /Scrivi il titolo/);
+    await writeSong({ title: "Medicine", address: "javascript:alert(1)" });
+    assert.match(page(), /deve cominciare con https/);
+    assert.match(page(), /value="Medicine"/);
+    shared.artists.list = [{ ...AVA, compare: { medicine: { s: "a", t: 1, canzone: { titolo: "Medicine" } } } }];
+    await writeSong({ title: "MEDICINE" });
+    assert.match(page(), /C’è già: Medicine/);
+    assert.deepEqual(finto.writes, []);
+});
+
+test("un titolo con codice HTML resta testo", async () => {
+    await writeSong({ title: '"><img src=x onerror=alert(1)>', address: "no" });
+    assert.doesNotMatch(page(), /<img src=x/);
 });
 
 test("ogni pagina in ogni stato, anche con dati mancanti o rovinati, senza errori né «undefined»", async () => {

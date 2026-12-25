@@ -14,7 +14,7 @@ const backupVersion = 1;
 const _lists = ['controllare', 'recuperando', 'archivio'];
 // The fields of an artist that a restore writes back (the same list as the web app)
 const _artistFields = [
-  'nome', 'foto', 'link', 'fan', 'lista', 'nota', 'fatte', 'canzoni', 'compare', //
+  'nome', 'foto', 'link', 'fan', 'lista', 'nota', 'fatte', 'canzoni', 'compare', 'ascoltare', 'voti', //
   'tipi_recupero', 'tipi_avviso', 'auto_sposta', 'fine_tenuta',
 ];
 
@@ -23,7 +23,7 @@ const _artistFields = [
 bool _valid(String key, Object? value) => switch (key) {
       'foto' || 'link' => value is String && value.length <= 500 && isWebLink(value),
       'fan' => value is num,
-      'fatte' || 'canzoni' || 'compare' => value is Map && value.length <= 2000,
+      'fatte' || 'canzoni' || 'compare' || 'ascoltare' || 'voti' => value is Map && value.length <= 2000,
       'tipi_recupero' || 'tipi_avviso' => value is List && value.length <= 10,
       'auto_sposta' || 'fine_tenuta' => value is bool,
       _ => value != null,

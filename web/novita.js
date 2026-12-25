@@ -2,10 +2,12 @@
 import { explainError, removeNovita } from "./firebase.js";
 import { safeUrl } from "./deezer.js";
 import { KINDS, spotifySearchUrl } from "./discografia.js";
-import { ask, cover, esc, kindTag, links, longDate, pageStatus, shortDate } from "./ui.js";
+import { calendarLink } from "./calendario.js";
+import { ask, cover, esc, icon, kindTag, links, longDate, pageStatus, shortDate } from "./ui.js";
 import { account, shared, TOPIC_PATTERN } from "./stato.js";
 import { dateTime, header, isoDay, notices, todayIso, twoColumns } from "./comuni.js";
 import { render } from "./naviga.js";
+import { novitaLater } from "./dopo.js";
 
 const NOVITA_SEEN_KEY = "cns.novita.vista"; // when Novità was last opened on this phone (for the menu count)
 
@@ -15,6 +17,7 @@ export function pageNovita() {
     if (!TOPIC_PATTERN.test(shared.userSettings.data.ntfy || "") && shared.userSettings.state === "ok") {
         side += `<p class="muted">Per ricevere gli avvisi dal web scrivi il tuo argomento ntfy in <a href="#/impostazioni">Impostazioni</a>. Con l’app Android non serve.</p>`;
     }
+    if (coming.length || shared.novita.list.length) side += `<a class="btn" href="#/calendario">${icon("calendar")}Calendario delle uscite</a>`;
     if (coming.length) side += `<h2 class="eyebrow aqua">In arrivo</h2>${coming.map(announcementCard).join("")}`;
     let main;
     if (shared.novita.state === "error") main = pageStatus({ title: "Non riesco a leggere le Novità", detail: shared.novita.error, disc: "red" });
@@ -44,7 +47,7 @@ function announcementCard(n) {
     return `<div class="card coming"><div class="row">${cover(n.copertina, n.tipo, "mid")}
         <div class="grow">${kindTag(n.tipo)}<h2>${esc(n.titolo)}</h2><a href="#/artista/${esc(n.artista_id)}">${esc(n.artista)}</a></div></div>
         <p class="muted">${esc(comingLabel(n.data))}.${n.data === todayIso() ? "" : " Ti avviso quel giorno."}</p>
-        ${links(["Spotify", spotifyOf(n)], ["Apple Music", n.link])}</div>`;
+        ${links(["Spotify", spotifyOf(n)], ["Apple Music", n.link])}${n.data === todayIso() ? "" : calendarLink(n)}</div>`;
 }
 
 export function comingSection(a) {
@@ -59,7 +62,7 @@ function novitaRow(n) {
         <div class="grow"><p class="meta">${kindTag(n.tipo)}${esc(shortDate(n.data))}</p><p class="title">${esc(n.titolo)}</p>
             <a href="#/artista/${esc(n.artista_id)}">${esc(n.artista)}</a>
             ${when ? `<p class="faint">notificata ${isoDay(when) === todayIso() ? "" : "il "}${esc(dateTime(when))}</p>` : ""}
-            ${links(["Spotify", spotifyOf(n)], ["Deezer", n.link])}</div></div>`;
+            ${links(["Spotify", spotifyOf(n)], ["Deezer", n.link])}${novitaLater(n)}</div></div>`;
 }
 
 /** How many Novità arrived since the page was last opened on this phone. */

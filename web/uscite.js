@@ -1,7 +1,8 @@
 // The discography in the artist page: the copy on the phone, Deezer, the rows and the menu of a release.
 import { getDiscography, safeUrl } from "./deezer.js";
+import { MAX_VOTE, notesOf, voteOf } from "./ascolto.js";
 import { arrange, countKinds, groupReleases, KINDS, releaseFromApi, spotifySearchUrl } from "./discografia.js";
-import { hiddenGroups, queueOf, SKIPPED, visibleGroups } from "./segnalibro.js";
+import { hiddenGroups, LISTENED, queueOf, SKIPPED, visibleGroups } from "./segnalibro.js";
 import { cover, esc, icon, kindTag, pageStatus, sheet, shortDate, yearOf } from "./ui.js";
 import { discographies, discographyView } from "./stato.js";
 import { dateTime, fold, isoDay, plural, savedArtist, todayIso } from "./comuni.js";
@@ -107,7 +108,7 @@ function releaseRow(a, g, queue = null) {
         : "";
     return `<div class="release${done ? ` ${done[0]}` : ""}${queue?.next === g ? " next" : ""}">${cover(r.cover, g.kind)}
         <div class="grow"><p class="title">${esc(r.title)}</p>
-            <p class="meta">${kindTag(g.kind)}${esc(a.lista === "recuperando" ? yearOf(g.date) : shortDate(g.date))}${r.explicit ? " · E" : ""}</p></div>
+            <p class="meta">${kindTag(g.kind)}${esc(a.lista === "recuperando" ? yearOf(g.date) : shortDate(g.date))}${voteOf(a, g.key).vote ? ` · Voto ${voteOf(a, g.key).vote}` : ""}${r.explicit ? " · E" : ""}</p></div>
         ${done ? `<span class="state" role="img" aria-label="${done[2]}">${icon(done[1])}</span>` : ""}
         ${state === "" ? `<button class="btn small quiet only-pc" data-action="bm-upto" ${data}>Arrivato qui</button>` : ""}
         <button class="btn small dots" data-action="release-menu" ${data} aria-haspopup="dialog" aria-label="Opzioni di ${esc(r.title)}">${icon("more", 20)}</button>${versions}</div>`;
@@ -127,12 +128,17 @@ export function releaseMenu(button) {
         `<button class="${cls}" data-action="${action}" ${data}>${icon(glyph, 20)}<span>${label}${note ? `<small>${note}</small>` : ""}</span></button>`;
     const open = (label, url, cls) => (safeUrl(url)
         ? `<a class="${cls}" href="${esc(url)}" target="_blank" rel="noopener">${icon("external", 20)}<span>${label}</span></a>` : "");
+    const there = Object.hasOwn(notesOf(a.ascoltare), g.key);
+    const { vote, note } = voteOf(a, g.key);
     let first = "";
     if (state === "") first = option("bm-listened", "check", "Ascoltato", "Segna solo questa") + option("bm-upto", "upto", "Arrivato qui", "Segna tutto fino a questa");
     else if (state) first = option("bm-unmark", "undo", state === SKIPPED ? "Annulla salto" : "Annulla ascolto");
     sheet(`<div class="row">${cover(g.main.cover, g.kind, "mid")}<div class="grow"><h2 id="dialog-title">${esc(g.main.title)}</h2>
         <p class="meta">${kindTag(g.kind)}${esc(shortDate(g.date))}</p></div></div>`,
-    first + open("Apri su Spotify", spotifySearchUrl(a.nome, g.main.title), first ? "line" : "") + open("Apri su Deezer", g.main.link, "")
+    first + (marksOf(a)[g.key]?.s !== LISTENED
+        ? option("later-toggle", there ? "remove" : "recuperando", there ? "Togli da «Da ascoltare»" : "Ascolta più tardi", there ? "" : "La metto in «Da ascoltare»", first ? "line" : "") : "")
+        + option("later-vote", "edit", "Voto e nota", esc([vote && `${vote} su ${MAX_VOTE}`, note].filter(Boolean).join(" · ")))
+        + open("Apri su Spotify", spotifySearchUrl(a.nome, g.main.title), "line") + open("Apri su Deezer", g.main.link, "")
         + option("bm-notmine", "hidden", "Non è suo", "L’ha fatta un omonimo: la nascondo", "red line"));
 }
 

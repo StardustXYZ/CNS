@@ -10,14 +10,14 @@ export const FORMAT = "cns-copia";
 export const VERSION = 1;
 const LISTS = ["controllare", "recuperando", "archivio"];
 // "compare": what was decided about the songs of "Compare in"; "canzoni": the songs ticked one by one in the Android app (free order of Recuperando)
-const ARTIST_FIELDS = ["nome", "foto", "link", "fan", "lista", "nota", "fatte", "canzoni", "compare", "tipi_recupero", "tipi_avviso", "auto_sposta", "fine_tenuta"];
+const ARTIST_FIELDS = ["nome", "foto", "link", "fan", "lista", "nota", "fatte", "canzoni", "compare", "ascoltare", "voti", "tipi_recupero", "tipi_avviso", "auto_sposta", "fine_tenuta"];
 
 const isMap = (v) => Boolean(v) && typeof v === "object" && !Array.isArray(v) && Object.keys(v).length <= 2000;
 const isShortList = (v) => Array.isArray(v) && v.length <= 10;
 const isAddress = (v) => Boolean(safeUrl(v)) && v.length <= 500; // only web addresses
 const isBoolean = (v) => typeof v === "boolean";
 const CHECKS = {
-    foto: isAddress, link: isAddress, fan: Number.isFinite, fatte: isMap, canzoni: isMap, compare: isMap,
+    foto: isAddress, link: isAddress, fan: Number.isFinite, fatte: isMap, canzoni: isMap, compare: isMap, ascoltare: isMap, voti: isMap,
     tipi_recupero: isShortList, tipi_avviso: isShortList, auto_sposta: isBoolean, fine_tenuta: isBoolean,
 };
 

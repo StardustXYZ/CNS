@@ -28,6 +28,19 @@ abstract class PhonesBackend {
   Future<bool> hasPhone(String uid, String phone);
   Future<void> savePhone(String uid, String phone, String token);
   Future<void> removePhone(String uid, String phone);
+
+  /// The alerts to turn on (utenti/{uid}: [Alert.field]), for all the phones of the account.
+  Future<Set<Alert>> alerts(String uid);
+  Future<void> saveAlert(String uid, Alert alert, bool on);
+}
+
+/// The alerts that are off until the person turns them on.
+enum Alert {
+  weekly('riepilogo'), // "Riepilogo del venerdì"
+  others('dischi_altri'); // the new songs on other people's records
+
+  const Alert(this.field);
+  final String field;
 }
 
 /// "Notifiche su questo telefono": when on, this phone is registered in the account with its
@@ -56,6 +69,9 @@ class NotificationStore extends ChangeNotifier {
 
   bool on = false;
 
+  /// The optional alerts that are on; null until they are read.
+  Set<Alert>? alerts;
+
   bool loading = false;
   bool busy = false;
   String? problem;
@@ -74,8 +90,12 @@ class NotificationStore extends ChangeNotifier {
     loading = busy = false;
     _uid = uid;
     on = false;
+    alerts = null;
     problem = null;
-    if (uid != null) unawaited(_load(uid, _generation));
+    if (uid != null) {
+      unawaited(_load(uid, _generation));
+      unawaited(_loadAlerts(uid, _generation));
+    }
     _changed();
   }
 
@@ -100,6 +120,35 @@ class NotificationStore extends ChangeNotifier {
       if (_current(generation)) problem = 'Non riesco a ricollegare questo telefono alle notifiche (${describeError(err)}).';
     } finally {
       if (_current(generation)) loading = false;
+      _changed();
+    }
+  }
+
+  Future<void> _loadAlerts(String uid, int generation) async {
+    try {
+      final value = await _phones.alerts(uid);
+      if (!_current(generation)) return;
+      alerts = value;
+      _changed();
+    } catch (err) {
+      debugPrint('Avvisi non letti: $err'); // the switches stay off limits
+    }
+  }
+
+  Future<void> setAlert(Alert alert, bool value) async {
+    final uid = _uid, before = alerts;
+    final generation = _generation;
+    if (uid == null || before == null || value == before.contains(alert)) return;
+    Set<Alert> having(bool on) => on ? {...?alerts, alert} : ({...?alerts}..remove(alert));
+    alerts = having(value);
+    problem = null;
+    _changed();
+    try {
+      await _phones.saveAlert(uid, alert, value);
+    } catch (err) {
+      if (!_current(generation)) return;
+      alerts = having(!value);
+      problem = 'Non riesco a salvare la scelta (${describeError(err)}). Riprova.';
       _changed();
     }
   }

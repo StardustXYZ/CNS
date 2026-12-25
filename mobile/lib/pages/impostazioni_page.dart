@@ -311,6 +311,25 @@ class NotificationsCard extends StatelessWidget {
                 value: store.on,
                 onChanged: store.ready && !store.busy ? store.setOn : null,
               ),
+              if (store.on)
+                for (final (alert, title, detail) in const [
+                  (
+                    Alert.weekly,
+                    'Riepilogo del venerdì',
+                    'Le uscite della settimana e quelle in arrivo, in una notifica sola.',
+                  ),
+                  (
+                    Alert.others,
+                    'Canzoni sui dischi di altri',
+                    'Quando un artista di Controllare canta sul disco di un altro. Può arrivare fino a due settimane dopo.',
+                  ),
+                ])
+                  CnsSwitch(
+                    title,
+                    detail: detail,
+                    value: store.alerts?.contains(alert) ?? false,
+                    onChanged: store.alerts == null ? null : (on) => store.setAlert(alert, on),
+                  ),
               if (store.loading || store.busy) const LinearProgressIndicator(minHeight: 2),
               if (store.problem != null)
                 Semantics(

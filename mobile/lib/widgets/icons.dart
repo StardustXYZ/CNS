@@ -28,6 +28,8 @@ enum CnsGlyph {
   undo,
   search,
   lock,
+  edit,
+  calendar,
 }
 
 /// Tracciati delle tavole, in coordinate 24 x 24.
@@ -233,6 +235,23 @@ class _IconPainter extends CustomPainter {
           canvas.rotate(math.pi / 2);
         }
         return;
+      case CnsGlyph.edit:
+        path
+          ..moveTo(4, 20)
+          ..lineTo(5, 15)
+          ..lineTo(16, 4)
+          ..lineTo(20, 8)
+          ..lineTo(9, 19)
+          ..close();
+      case CnsGlyph.calendar:
+        path
+          ..addRRect(RRect.fromLTRBR(4, 5, 20, 20, const Radius.circular(2)))
+          ..moveTo(4, 10)
+          ..lineTo(20, 10)
+          ..moveTo(8, 3)
+          ..lineTo(8, 6)
+          ..moveTo(16, 3)
+          ..lineTo(16, 6);
       case CnsGlyph.check:
         path
           ..moveTo(20, 6)

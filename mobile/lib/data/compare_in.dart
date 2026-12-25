@@ -4,7 +4,7 @@
 // choice ("canzone", with the names of GitHub's document). The same rules as web/compare.js.
 import 'package:flutter/foundation.dart';
 
-import 'deezer.dart' show normalize, trackIdFromLink;
+import 'deezer.dart' show isWebLink, normalize, trackIdFromLink;
 import 'discografia.dart' show baseTitle;
 import 'segnalibro.dart' show Mark;
 
@@ -113,6 +113,38 @@ List<CompareSong> songsOf(Map<String, dynamic>? document, {bool added = false}) 
       'link': first(track['link'], 'https://www.deezer.com/track/${track['id']}'),
     },
   );
+}
+
+/// What is saved for a song Deezer does not have, written by hand: its key and its data. [by] is
+/// who made the record: without it the song is only of [artist].
+(String, Map<String, dynamic>) writtenSong({
+  required String title,
+  required String artist,
+  String by = '',
+  String link = '',
+}) {
+  final name = title.trim(), other = by.trim(), key = normalize(baseTitle(name));
+  return (
+    key.isEmpty ? 'a mano ${name.runes.join('-')}' : key, // a title made only of symbols
+    {
+      'titolo': name,
+      'artisti': [if (other.isNotEmpty && normalize(other) != normalize(artist)) other, artist],
+      'disco': '',
+      'disco_id': '',
+      'data': '',
+      'copertina': '',
+      'link': link.trim(),
+    },
+  );
+}
+
+/// The site a song's link belongs to: "deezer", "spotify", "altro", or "" when it is not a web address.
+String linkSite(String link) {
+  if (!isWebLink(link)) return '';
+  final host = Uri.parse(link.trim()).host.toLowerCase();
+  bool on(String site) => host == site || host.endsWith('.$site');
+  if (on('deezer.com') || on('deezer.page.link')) return 'deezer';
+  return on('spotify.com') || on('spotify.link') ? 'spotify' : 'altro';
 }
 
 /// GitHub's songs and the ones added by hand, except those GitHub has found too.

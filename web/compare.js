@@ -5,7 +5,7 @@
 // ("canzone", with the names of GitHub's document), so nothing else has to know about it. Pure functions (tested in web/test/compare.test.mjs).
 
 import { baseTitle } from "./discografia.js";
-import { normalize, trackIdFromLink } from "./deezer.js";
+import { normalize, safeUrl, trackIdFromLink } from "./deezer.js";
 
 export const MINE = "c";     // "È suo": a song to confirm that was accepted
 export const NOT_MINE = "n"; // "Non è suo": hidden
@@ -42,6 +42,25 @@ export function addedSong(track) {
             link: text(track.link) || `https://www.deezer.com/track/${track.id}`,
         },
     };
+}
+
+/** What is saved for a song Deezer does not have, written by hand. ``by`` is who made the record: without it the song is only of ``artist``. */
+export function writtenSong({ title, artist, by = "", link = "" }) {
+    const name = title.trim(), other = by.trim();
+    return {
+        key: normalize(baseTitle(name)) || `a mano ${[...name].map((c) => c.codePointAt(0)).join("-")}`, // a title made only of symbols
+        canzone: { titolo: name, artisti: [...(other && normalize(other) !== normalize(artist) ? [other] : []), artist],
+            disco: "", disco_id: "", data: "", copertina: "", link: link.trim() },
+    };
+}
+
+/** The site a song's link belongs to: "deezer", "spotify", "altro", or "" when it is not a web address. */
+export function linkSite(link) {
+    if (!safeUrl(link)) return "";
+    const host = new URL(link.trim()).hostname.toLowerCase();
+    const on = (site) => host === site || host.endsWith(`.${site}`);
+    if (on("deezer.com") || on("deezer.page.link")) return "deezer";
+    return on("spotify.com") || on("spotify.link") ? "spotify" : "altro";
 }
 
 /** GitHub's songs and the ones added by hand, except those GitHub has found too. */

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../data/artists.dart';
+import '../data/ascolto.dart';
 import '../data/discografia.dart';
 import '../data/release_labels.dart';
 import '../data/segnalibro.dart';
@@ -219,6 +220,7 @@ class _ReleaseRow extends StatelessWidget {
     final detail = [
       releaseDate(g.date, yearOnly: artist.lista == Lists.recuperando),
       if (ticks != null && state == null) ticks!,
+      if (voteOf(artist, g.key).$1 case final vote when vote > 0) 'Voto $vote',
       if (r.explicit) '🅴',
     ].join(' · ');
     return Column(

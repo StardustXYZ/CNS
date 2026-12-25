@@ -37,7 +37,7 @@ class FakeStore:
         self.docs = dict(docs or {})
 
     async def collection_group(self, collection_id):
-        return self.artists
+        return [] if collection_id == "compare_nuove" else self.artists
 
     async def get(self, path):
         return self.docs.get(path)

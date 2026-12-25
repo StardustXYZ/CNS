@@ -287,6 +287,17 @@ class FakePush implements PushBackend {
 class FakePhones implements PhonesBackend {
   final phones = <String, Map<String, String>>{};
   bool refuse = false; // as Firestore with rules that say no
+  final alertsOn = <String, Set<Alert>>{};
+
+  @override
+  Future<Set<Alert>> alerts(String uid) async => {...?alertsOn[uid]};
+
+  @override
+  Future<void> saveAlert(String uid, Alert alert, bool on) async {
+    if (refuse) throw Exception('[cloud_firestore/permission-denied]');
+    final mine = alertsOn[uid] ??= {};
+    on ? mine.add(alert) : mine.remove(alert);
+  }
 
   @override
   Future<bool> hasPhone(String uid, String phone) async =>

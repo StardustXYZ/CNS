@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../data/artists.dart';
-import '../data/discografia.dart' show spotifySearchUrl;
+import '../data/discografia.dart' show Release, spotifySearchUrl;
 import '../data/news.dart';
 import '../data/release_labels.dart';
 import '../theme.dart';
@@ -13,7 +13,9 @@ import '../widgets/vinyl.dart';
 import 'account_pages.dart' show attempt;
 import 'app_info.dart';
 import 'artist_page.dart';
+import 'calendar_page.dart';
 import 'list_pages.dart' show ArtistsScope;
+import 'listen_later.dart' show toggleLater;
 import 'widgets.dart';
 
 /// Gives the pages the Novità and In arrivo (and rebuilds them when they change).
@@ -70,6 +72,20 @@ class NovitaPage extends StatelessWidget {
       status: status,
       padding: const EdgeInsets.only(bottom: 24),
       children: [
+        if (coming.isNotEmpty || news.novita.isNotEmpty)
+          Align(
+            alignment: Alignment.centerLeft,
+            child: Padding(
+              padding: const EdgeInsets.only(left: 8, bottom: 8),
+              child: CnsButton(
+                'Calendario delle uscite',
+                glyph: CnsGlyph.calendar,
+                tone: ButtonTone.link,
+                compact: true,
+                onPressed: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const CalendarPage())),
+              ),
+            ),
+          ),
         if (coming.isNotEmpty) ...[
           const Padding(
             padding: EdgeInsets.fromLTRB(20, 0, 20, 12),
@@ -113,7 +129,7 @@ class NovitaPage extends StatelessWidget {
 }
 
 /// Opens the artist's page, if the artist is still in the lists.
-void _openArtist(BuildContext context, String artistId, String name) {
+void openNewsArtist(BuildContext context, String artistId, String name) {
   if (ArtistsScope.of(context).byId(artistId) == null) {
     say(context, '$name non è più nelle tue liste.');
     return;
@@ -129,7 +145,7 @@ class _ArtistName extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => InkWell(
-    onTap: () => _openArtist(context, item.artistaId, item.artista),
+    onTap: () => openNewsArtist(context, item.artistaId, item.artista),
     child: Padding(
       padding: const EdgeInsets.symmetric(vertical: 4),
       child: Text(item.artista, style: CnsText.detail),
@@ -177,11 +193,33 @@ class NovitaTile extends StatelessWidget {
                   Text('notificata il ${momentLabel(n.notificata!, today)}', style: CnsText.small),
                 const SizedBox(height: 6),
                 MusicLinks(spotify: _spotify(n), deezer: n.link),
+                _Later(n),
               ],
             ),
           ),
         ],
       ),
+    );
+  }
+}
+
+/// "Ascolta più tardi" of a Novità, while its artist is in the lists.
+class _Later extends StatelessWidget {
+  const _Later(this.item);
+  final NewsItem item;
+
+  @override
+  Widget build(BuildContext context) {
+    final n = item, a = ArtistsScope.of(context).byId(n.artistaId);
+    if (a == null) return const SizedBox();
+    final key = newsKey(n, a.nome);
+    final r = Release(id: n.id, title: n.titolo, type: n.tipo, date: n.data, cover: n.copertina, link: n.link);
+    return CnsButton(
+      a.ascoltare.containsKey(key) ? 'Togli da «Da ascoltare»' : 'Ascolta più tardi',
+      glyph: CnsGlyph.records,
+      tone: ButtonTone.link,
+      compact: true,
+      onPressed: () => toggleLater(context, a.id, key, r, n.tipo),
     );
   }
 }
@@ -257,6 +295,7 @@ class AnnouncementTile extends StatelessWidget {
             style: CnsText.label,
           ),
           MusicLinks(spotify: _spotify(n), deezer: n.link, store: 'Apple Music'),
+          if (!isToday) CalendarButton(n),
         ],
       ),
     );

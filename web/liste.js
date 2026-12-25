@@ -5,6 +5,7 @@ import { NOT_MINE, progress, visibleGroups } from "./segnalibro.js";
 import { bookmarkBar, esc, icon, pageStatus, photo, shortDate, yearOf } from "./ui.js";
 import { discographies, LISTS, shared } from "./stato.js";
 import { dateTime, fold, header, inList, notAllowed, notices, plural, twoColumns } from "./comuni.js";
+import { laterCard } from "./dopo.js";
 import { novitaSeen } from "./novita.js";
 import { readSavedDiscography } from "./uscite.js";
 import { artistQueue, marksOf, savedQueue } from "./recupero.js";
@@ -61,7 +62,7 @@ function checkStatus() {
 function listPage(lista, subtitle, empty, extra = "", after = "") {
     const list = inList(lista);
     const add = `<a class="btn primary add" href="#/cerca?lista=${lista}">${icon("add")}Aggiungi un artista</a>`;
-    const side = header(LISTS[lista].label, subtitle, add.replace("add\"", "add add-top\"")) + notices() + (list.length ? extra : "");
+    const side = header(LISTS[lista].label, subtitle, add.replace("add\"", "add add-top\"")) + notices() + (list.length ? extra + laterCard() : "");
     let main;
     if (shared.artists.state === "error" && !notAllowed()) {
         main = pageStatus({ title: "Non riesco a leggere le liste", detail: shared.artists.error, disc: "red",

@@ -11,6 +11,7 @@ import '../widgets/controls.dart';
 import '../widgets/feedback.dart';
 import '../widgets/icons.dart';
 import '../widgets/navigation.dart';
+import 'artist_note.dart';
 import 'artist_sections.dart';
 import 'bookmark.dart';
 import 'compare_in.dart';
@@ -34,30 +35,15 @@ class ArtistPage extends StatefulWidget {
 }
 
 class _ArtistPageState extends State<ArtistPage> {
-  final _note = TextEditingController();
-  final _noteFocus = FocusNode();
-  String? _noteSaved; // the note as it is in Firebase, to save only real changes
   final _scroll = ScrollController();
   bool _prompted = false;
   bool _leaving = false;
   Timer? _justMarked; // running for a moment after "Ascoltato" or "Salta"
 
-
-  @override
-  void initState() {
-    super.initState();
-    _noteFocus.addListener(() {
-      if (!_noteFocus.hasFocus) _saveNote(); // as the web app: when leaving the box
-    });
-  }
-
   @override
   void dispose() {
     _justMarked?.cancel();
-    _saveNote(quiet: true);
     _scroll.dispose();
-    _note.dispose();
-    _noteFocus.dispose();
     super.dispose();
   }
 
@@ -67,21 +53,6 @@ class _ArtistPageState extends State<ArtistPage> {
     if (_justMarked?.isActive ?? false) return;
     _justMarked = Timer(const Duration(milliseconds: 500), () {});
     saveBookmark(context, a, marks);
-  }
-
-  void _saveNote({bool quiet = false}) {
-    final store = _store;
-    final text = _note.text.trim();
-    if (store == null || _noteSaved == null || text == _noteSaved) return;
-    _noteSaved = text;
-    store
-        .update(widget.artistId, {'nota': text})
-        .then((_) {
-          if (!quiet && mounted) say(context, 'Nota salvata.');
-        })
-        .catchError((Object err) {
-          if (!quiet && mounted) say(context, '$err');
-        });
   }
 
   ArtistStore? _store;
@@ -113,7 +84,6 @@ class _ArtistPageState extends State<ArtistPage> {
     );
     if (!ok || !mounted) return;
     _leaving = true;
-    _noteSaved = null; // nothing left to save
     if (await _removed(_store!, a.id) && mounted) {
       say(context, '${a.nome} tolto dalle liste.');
       Navigator.of(context).pop();
@@ -136,11 +106,6 @@ class _ArtistPageState extends State<ArtistPage> {
           ),
         ),
       );
-    }
-    // The note follows Firebase (the web app may change it) unless it is being written
-    if (_noteSaved == null || (!_noteFocus.hasFocus && _noteSaved != a.nota)) {
-      _noteSaved = a.nota;
-      if (_note.text != a.nota) _note.text = a.nota;
     }
     final discos = DiscographyScope.of(context);
     final entry = discos.ensure(a.id);
@@ -204,26 +169,7 @@ class _ArtistPageState extends State<ArtistPage> {
                     if (failed) ...[if (a.lista != Lists.archivio) KindPreferences(a: a), ListChoice(a: a)],
                     CompareIn(key: ValueKey('compare-${a.id}'), artist: a, now: widget.now),
                     RelatedArtists(artistId: a.id),
-                    const SizedBox(height: 18),
-                    const Text('NOTA', style: CnsText.eyebrow),
-                    const SizedBox(height: 10),
-                    Semantics(
-                      label: 'Nota',
-                      child: TextField(
-                        controller: _note,
-                        focusNode: _noteFocus,
-                        maxLength: 500,
-                        minLines: 2,
-                        maxLines: 5,
-                        style: CnsText.paragraph,
-                        decoration: InputDecoration(
-                          hintText: 'Ad esempio: aspetto il nuovo album',
-                          hintStyle: CnsText.paragraph.copyWith(color: CnsColors.faint),
-                          counterText: '',
-                          contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-                        ),
-                      ),
-                    ),
+                    ArtistNote(key: ValueKey('nota-${a.id}'), artist: a),
                     const SizedBox(height: 10),
                     CnsButton(
                       'Togli dalle liste',

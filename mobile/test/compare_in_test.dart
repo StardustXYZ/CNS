@@ -122,6 +122,65 @@ void main() {
     expect(withAdded([], choicesFromJson({'a': {'s': 'c', 'canzone': 3}, 'b': {'s': 'c', 'canzone': {'titolo': 4}}})), isEmpty);
   });
 
+  test('una canzone scritta a mano: artisti, chiave e sito del link', () {
+    (String, Map<String, dynamic>) song({String title = 'Medicine', String by = ''}) =>
+        writtenSong(title: title, artist: 'Harry Styles', by: by);
+    expect(song().$1, 'medicine');
+    expect(song().$2['artisti'], ['Harry Styles']);
+    expect(song(by: 'harry styles').$2['artisti'], ['Harry Styles']);
+    expect(song(by: 'Tyler, The Creator').$2['artisti'], ['Tyler, The Creator', 'Harry Styles']);
+    expect(song(title: '?!').$1, 'a mano 63-33');
+    expect(song(title: '唱').$1, '唱');
+    for (final (link, site) in [
+      ('https://www.deezer.com/track/1', 'deezer'),
+      ('https://open.spotify.com/track/a', 'spotify'),
+      ('https://spotify.link/a', 'spotify'),
+      ('https://youtu.be/a', 'altro'),
+      ('https://finto-spotify.com/a', 'altro'),
+      ('javascript:alert(1)', ''),
+      ('', ''),
+    ]) {
+      expect(linkSite(link), site, reason: link);
+    }
+  });
+
+  testWidgets('«Scritta a mano»: si salva senza Deezer, si ascolta e si toglie', (tester) async {
+    final app = await open(tester);
+    Future<void> tap(Finder what) async {
+      await tester.ensureVisible(what);
+      await tester.tap(what);
+      await tester.pumpAndSettle();
+    }
+
+    Future<void> write(String hint, String text) =>
+        tester.enterText(find.widgetWithText(TextField, hint), text);
+    Choices saved() => app.artistsBackend.saved('capo', '80')!.compare;
+    const link = 'Link, ad esempio di Spotify (facoltativo)';
+    await tap(find.text('Aggiungi una canzone'));
+    await tap(find.text('Scritta a mano'));
+    await tap(find.text('Aggiungi'));
+    expect(find.text('Scrivi il titolo della canzone.'), findsOneWidget);
+    await write('Titolo', 'Medicine');
+    await write(link, 'intent:qualcosa');
+    await tap(find.text('Aggiungi'));
+    expect(find.text('Il link deve cominciare con https://.'), findsOneWidget);
+    expect(saved(), isEmpty);
+    await write('Di chi è il disco (facoltativo)', 'Altro');
+    await write(link, 'https://youtu.be/a');
+    await tap(find.text('Aggiungi'));
+    expect(saved()['medicine']!.song!['artisti'], ['Altro', app.artistsBackend.saved('capo', '80')!.nome]);
+    await tap(find.byTooltip('Ascoltata: Medicine'));
+    expect(saved()['medicine']!.state, heardChoice);
+    await write('Titolo', 'MEDICINE');
+    await tap(find.text('Aggiungi'));
+    expect(find.text('C’è già: Medicine.'), findsOneWidget);
+    await tap(find.byTooltip('Opzioni di Medicine'));
+    expect(find.text('Apri il link'), findsOneWidget);
+    expect(find.text('Apri su Deezer'), findsNothing);
+    await tap(find.text('Togli dall’elenco'));
+    expect(saved(), isEmpty);
+  });
+
   test('il codice della canzone si legge dal link', () {
     expect(trackIdFromLink('https://www.deezer.com/it/track/3135556?utm=x'), '3135556');
     expect(trackIdFromLink('deezer.com/track/12'), '12');

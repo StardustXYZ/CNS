@@ -1,8 +1,10 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
 
 import 'account.dart';
+import 'ascolto.dart';
 import 'compare_in.dart';
 import 'deezer.dart';
 import 'discografia.dart' show kinds;
@@ -59,6 +61,10 @@ class SavedArtist {
 
   /// What was decided about the songs of "Compare in".
   Choices get compare => choicesFromJson(data['compare']);
+
+  /// The releases to listen to later, and the votes with their notes.
+  Notes get ascoltare => notesFromJson(data['ascoltare']);
+  Notes get voti => notesFromJson(data['voti']);
 
   /// The kinds this artist's catch-up includes (compilations are out by default).
   List<String> get tipiRecupero => _kinds(data['tipi_recupero']) ?? defaultKinds;
@@ -258,6 +264,13 @@ class ArtistStore extends ChangeNotifier {
         if (old[k]?.state != compare[k]?.state || old[k]?.time != compare[k]?.time) {
           changes[['compare', k]] = compare[k]?.toJson();
         }
+      }
+    }
+    for (final (name, old) in [('ascoltare', before.ascoltare), ('voti', before.voti)]) {
+      final next = other.remove(name) as Notes?;
+      if (next == null) continue;
+      for (final k in {...old.keys, ...next.keys}) {
+        if (jsonEncode(old[k]) != jsonEncode(next[k])) changes[[name, k]] = next[k];
       }
     }
     if (changes.isNotEmpty || other.isNotEmpty) {

@@ -44,6 +44,7 @@ class _CompareInState extends State<CompareIn> {
   }
 
   Future<void> _menu(CompareSong s) async {
+    final site = linkSite(s.link);
     final action = await showCnsSheet<String>(context, (sheet) {
       Widget option(String action, CnsGlyph glyph, String title, [String? hint]) => SheetOption(
         glyph,
@@ -61,10 +62,11 @@ class _CompareInState extends State<CompareIn> {
           Text([s.artists.join(', '), if (s.date.isNotEmpty) releaseDate(s.date)].join(' · '), style: CnsText.caption),
           const SizedBox(height: 10),
           option('spotify', CnsGlyph.external, 'Apri su Spotify'),
-          if (isWebLink(s.link)) option('deezer', CnsGlyph.external, 'Apri su Deezer'),
+          if (site == 'deezer') option('link', CnsGlyph.external, 'Apri su Deezer'),
+          if (site == 'altro') option('link', CnsGlyph.external, 'Apri il link'),
           const Divider(),
           if (s.added)
-            option('drop', CnsGlyph.remove, 'Togli dall’elenco', 'L’hai aggiunta tu: puoi rimetterla con il link')
+            option('drop', CnsGlyph.remove, 'Togli dall’elenco', 'L’hai aggiunta tu: puoi aggiungerla di nuovo')
           else
             option('hide', CnsGlyph.hidden, 'Non è suo', 'L’ha fatta un omonimo: la nascondo'),
         ],
@@ -75,7 +77,7 @@ class _CompareInState extends State<CompareIn> {
     if (action == 'drop') return _save((c, _) => forget(c, s.key));
     await openLink(
       context,
-      action == 'spotify' ? spotifySearchUrl(s.artists.firstOrNull ?? widget.artist.nome, s.title) : s.link,
+      action == 'spotify' && site != 'spotify' ? spotifySearchUrl(s.artists.firstOrNull ?? widget.artist.nome, s.title) : s.link,
     );
   }
 

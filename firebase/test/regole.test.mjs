@@ -85,6 +85,11 @@ test("l'argomento ntfy si salva solo se è un nome valido", async () => {
     const db = as("vincenzo");
     await assertSucceeds(setDoc(doc(db, "utenti/vincenzo"), { ntfy: "cns-AbC_123-xyz" }));
     await assertSucceeds(setDoc(doc(db, "utenti/vincenzo"), { ntfy: "" }));
+    await assertSucceeds(setDoc(doc(db, "utenti/vincenzo"), { riepilogo: true, dischi_altri: true }, { merge: true }));
+    await assertFails(setDoc(doc(db, "utenti/vincenzo"), { dischi_altri: 1 }));
+    await assertFails(getDoc(doc(db, "compare_nuove/15741")));
+    await assertFails(setDoc(doc(db, "utenti/vincenzo"), { riepilogo: "sì" }));
+    await assertFails(setDoc(doc(db, "utenti/vincenzo/riepiloghi/ultimo"), { venerdi: "2026-12-25" }));
     await assertFails(setDoc(doc(db, "utenti/vincenzo"), { ntfy: "https://ntfy.sh/cns" }));
     await assertFails(setDoc(doc(db, "utenti/vincenzo"), { ntfy: "con spazi" }));
     await assertFails(setDoc(doc(db, "utenti/vincenzo"), { ntfy: "x".repeat(65) }));
@@ -227,6 +232,7 @@ test("un artista come lo salvano le due app, con tutti i suoi campi, è accettat
     const db = as("vincenzo");
     await assertSucceeds(setDoc(artistDoc(db), FULL_ARTIST));
     await assertSucceeds(updateDoc(artistDoc(db), { fatte: { "album|x": { s: "s", t: 1 } }, canzoni: {}, fine_tenuta: true }));
+    await assertSucceeds(updateDoc(artistDoc(db), { ascoltare: { "album|x": { t: 1, titolo: "X" } }, voti: { "album|x": { v: 4, nota: "", t: 1 } } }));
 });
 
 test("un artista non può avere campi che le app non scrivono", async () => {
@@ -243,6 +249,7 @@ test("i campi di un artista hanno il tipo e la misura giusti", async () => {
         { foto: 12 }, { foto: "x".repeat(501) }, { link: { a: 1 } }, { link: "x".repeat(501) },
         { fan: "tanti" }, { aggiunto: "ieri" },
         { fatte: "tutte" }, { fatte: Object.fromEntries(Array.from({ length: 2001 }, (_, i) => [`k${i}`, { s: "a", t: i }])) },
+        { ascoltare: [] }, { voti: "x" }, { voti: Object.fromEntries(Array.from({ length: 2001 }, (_, i) => [`k${i}`, {}])) },
         { canzoni: [] }, { canzoni: Object.fromEntries(Array.from({ length: 2001 }, (_, i) => [`k${i}`, {}])) },
         { compare: [] }, { compare: Object.fromEntries(Array.from({ length: 2001 }, (_, i) => [`k${i}`, {}])) },
         { tipi_recupero: "album" }, { tipi_recupero: Array(11).fill("album") },
